@@ -1,0 +1,521 @@
+import {
+  App as AntApp,
+  Badge,
+  Button,
+  Card,
+  Drawer,
+  Form,
+  Input,
+  InputNumber,
+  Modal,
+  Popconfirm,
+  Select,
+  Space,
+  Spin,
+  Table,
+  Tag,
+  Timeline,
+  Tooltip,
+  Typography,
+} from 'antd';
+import {
+  ArrowLeftOutlined,
+  ArrowDownOutlined,
+  ArrowUpOutlined,
+  DeleteOutlined,
+  DownloadOutlined,
+  EditOutlined,
+  HistoryOutlined,
+  PlusOutlined,
+} from '@ant-design/icons';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { useSelector } from 'react-redux';
+import { useNavigate, useParams } from 'react-router-dom';
+import { RootState } from '../app/store';
+import {
+  Element,
+  useCreateElementMutation,
+  useDeleteElementMutation,
+  useGetHistoryQuery,
+  useGetPlanQuery,
+  useSaveAttestationMutation,
+  useSaveHoursMutation,
+  useUpdateElementMutation,
+} from '../app/api';
+
+const FORM_OPTIONS = [
+  { value: 'EXAM', label: 'Э' },
+  { value: 'DIFF_CREDIT', label: 'ДЗ' },
+  { value: 'COMPLEX_DIFF_CREDIT', label: 'КДЗ' },
+  { value: 'COMPLEX_EXAM', label: 'КЭ' },
+  { value: 'MODULE_EXAM', label: 'ЭМ' },
+  { value: 'CREDIT', label: 'З' },
+  { value: 'CREDIT_GRADED', label: 'ЗМ' },
+  { value: 'DEFENSE', label: 'Защита' },
+];
+const LABEL: Record<string, string> = Object.fromEntries(FORM_OPTIONS.map((o) => [o.value, o.label]));
+
+function flattenRows(list: Element[]): any[] {
+  const byParent = new Map<number | null, Element[]>();
+  for (const el of list) {
+    const key = el.parentId ?? null;
+    if (!byParent.has(key)) byParent.set(key, []);
+    byParent.get(key)!.push(el);
+  }
+  for (const arr of byParent.values()) arr.sort((a, b) => a.sortOrder - b.sortOrder || a.id - b.id);
+
+  const out: any[] = [];
+  const walk = (parentId: number | null, depth: number) => {
+    for (const el of byParent.get(parentId) || []) {
+      out.push({ ...el, depth });
+      walk(el.id, depth + 1);
+    }
+  };
+  walk(null, 0);
+  return out;
+}
+
+export default function PlanEditorPage() {
+  const { id } = useParams();
+  const planId = Number(id);
+  const navigate = useNavigate();
+  const { message } = AntApp.useApp();
+  const role = useSelector((s: RootState) => s.auth.user?.role);
+  const canEdit = role !== 'VIEWER';
+  const token = useSelector((s: RootState) => s.auth.token);
+
+  const { data, isLoading } = useGetPlanQuery(planId);
+  const [elements, setElements] = useState<Element[]>([]);
+  const [status, setStatus] = useState<'saved' | 'pending' | 'saving' | 'error'>('saved');
+
+  const [saveHours] = useSaveHoursMutation();
+  const [saveAttestation] = useSaveAttestationMutation();
+  const [updateElement] = useUpdateElementMutation();
+  const [deleteElement] = useDeleteElementMutation();
+  const [createElement] = useCreateElementMutation();
+
+  const [historyOpen, setHistoryOpen] = useState(false);
+  const { data: history = [] } = useGetHistoryQuery(planId, { skip: !historyOpen });
+
+  const [modalOpen, setModalOpen] = useState(false);
+  const [editing, setEditing] = useState<Element | null>(null);
+  const [form] = Form.useForm();
+
+  const timers = useRef<Record<string, any>>({});
+
+  useEffect(() => {
+    if (data) setElements(data.elements);
+  }, [data]);
+
+  const rows = useMemo(() => flattenRows(elements), [elements]);
+
+  const totalMismatch = useMemo(() => {
+    const bad = elements.filter((e) => {
+      const sum = e.hours.reduce((a, h) => a + h.hours, 0);
+      return sum !== e.totalHours && sum > 0;
+    });
+    return bad.length;
+  }, [elements]);
+
+  const queue = (key: string, fn: () => Promise<unknown>) => {
+    setStatus('pending');
+    clearTimeout(timers.current[key]);
+    timers.current[key] = setTimeout(async () => {
+      setStatus('saving');
+      try {
+        await fn();
+        setStatus('saved');
+      } catch (e: any) {
+        setStatus('error');
+        message.error(e?.data?.message || 'Не удалось сохранить изменение');
+      }
+    }, 700);
+  };
+
+  const patch = (elId: number, p: Partial<Element>) =>
+    setElements((prev) => prev.map((e) => (e.id === elId ? { ...e, ...p } : e)));
+
+  const saveField = async (elId: number, p: Record<string, unknown>) => {
+    setStatus('saving');
+    try {
+      await updateElement({ id: elId, patch: p }).unwrap();
+      setStatus('saved');
+    } catch (e: any) {
+      setStatus('error');
+      const detail = Array.isArray(e?.data?.message) ? e.data.message[0] : e?.data?.message;
+      message.error(detail || 'Не удалось сохранить');
+    }
+  };
+
+  const setHour = (el: Element, semester: number, value: number) => {
+    const hours = el.hours.filter((h) => h.semester !== semester);
+    if (value > 0) hours.push({ semester, hours: value });
+    hours.sort((a, b) => a.semester - b.semester);
+    patch(el.id, { hours });
+    queue(`h${el.id}-${semester}`, () => saveHours({ id: el.id, hours: [{ semester, hours: value }] }).unwrap());
+  };
+
+  const setForm = (el: Element, semester: number, kind?: string) => {
+    const forms = el.attestations.filter((a) => a.semester !== semester);
+    if (kind) forms.push({ semester, kind, raw: LABEL[kind] });
+    forms.sort((a, b) => a.semester - b.semester);
+    patch(el.id, { attestations: forms });
+    queue(`a${el.id}-${semester}`, () =>
+      saveAttestation({
+        id: el.id,
+        forms: forms.map((f) => ({ semester: f.semester, kind: f.kind, raw: f.raw || undefined })),
+      }).unwrap(),
+    );
+  };
+
+  const move = async (el: Element, dir: -1 | 1) => {
+    const siblings = elements
+      .filter((x) => (x.parentId ?? null) === (el.parentId ?? null))
+      .sort((a, b) => a.sortOrder - b.sortOrder || a.id - b.id);
+    const idx = siblings.findIndex((x) => x.id === el.id);
+    const other = siblings[idx + dir];
+    if (!other) return;
+    const a = el.sortOrder;
+    const b = other.sortOrder;
+    setElements((prev) =>
+      prev.map((x) => (x.id === el.id ? { ...x, sortOrder: b } : x.id === other.id ? { ...x, sortOrder: a } : x)),
+    );
+    await updateElement({ id: el.id, patch: { sortOrder: b } }).unwrap();
+    await updateElement({ id: other.id, patch: { sortOrder: a } }).unwrap();
+  };
+
+  const openCreate = (parent?: Element) => {
+    setEditing(null);
+    form.resetFields();
+    form.setFieldsValue({ parentId: parent?.id ?? null, totalHours: 0 });
+    setModalOpen(true);
+  };
+
+  const openEdit = (el: Element) => {
+    setEditing(el);
+    form.setFieldsValue({ code: el.code, name: el.name, parentId: el.parentId, totalHours: el.totalHours });
+    setModalOpen(true);
+  };
+
+  const submitModal = async () => {
+    const values = await form.validateFields();
+    try {
+      if (editing) {
+        await updateElement({ id: editing.id, patch: values }).unwrap();
+        patch(editing.id, values as Partial<Element>);
+        message.success('Элемент сохранён');
+      } else {
+        await createElement({ planId, data: values }).unwrap();
+        message.success('Элемент добавлен');
+        // перезагрузка плана
+        const refreshed = await fetch(`/api/plans/${planId}`, {
+          headers: { authorization: `Bearer ${token}` },
+        }).then((r) => r.json());
+        setElements(refreshed.elements);
+      }
+      setModalOpen(false);
+    } catch (e: any) {
+      const detail = Array.isArray(e?.data?.message) ? e.data.message[0] : e?.data?.message;
+      message.error(detail || 'Не удалось сохранить элемент');
+    }
+  };
+
+  const removeElement = async (el: Element) => {
+    await deleteElement(el.id).unwrap();
+    message.success('Элемент удалён');
+    setElements((prev) => prev.filter((e) => e.id !== el.id && e.parentId !== el.id));
+  };
+
+  const download = async () => {
+    const res = await fetch(`/api/plans/${planId}/export`, {
+      headers: { authorization: `Bearer ${token}` },
+    });
+    const blob = await res.blob();
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `Учебный план ${data?.specialty ?? planId}.xlsx`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  if (isLoading || !data) {
+    return (
+      <div style={{ padding: 80, textAlign: 'center' }}>
+        <Spin size="large" />
+      </div>
+    );
+  }
+
+  const parentOptions = [
+    { value: null as any, label: '— корневой уровень —' },
+    ...elements.map((e) => ({ value: e.id, label: `${e.code} — ${e.name}` })),
+  ];
+
+  const statusBadge: Record<string, { status: any; text: string }> = {
+    saved: { status: 'success', text: 'Все изменения сохранены' },
+    pending: { status: 'processing', text: 'Есть несохранённые изменения…' },
+    saving: { status: 'processing', text: 'Сохранение…' },
+    error: { status: 'error', text: 'Ошибка сохранения' },
+  };
+
+  return (
+    <Card
+      title={
+        <div className="plan-header">
+          <Space size={10}>
+            <Button icon={<ArrowLeftOutlined />} onClick={() => navigate('/plans')} />
+            <div>
+              <div style={{ fontWeight: 600 }}>{data.specialty}</div>
+              <Space size={6} style={{ marginTop: 2 }}>
+                <Tag>{data.academicYear}</Tag>
+                <Tag color="blue">{elements.length} элементов</Tag>
+                {totalMismatch > 0 && (
+                  <Tooltip title="Сумма часов по семестрам не совпадает с общей нагрузкой">
+                    <Tag color="orange">{totalMismatch} расхождений</Tag>
+                  </Tooltip>
+                )}
+              </Space>
+            </div>
+          </Space>
+          <Space>
+            <span className="save-indicator">
+              <Badge status={statusBadge[status].status} /> {statusBadge[status].text}
+            </span>
+            <Button icon={<HistoryOutlined />} onClick={() => setHistoryOpen(true)}>
+              Журнал
+            </Button>
+            <Button icon={<DownloadOutlined />} onClick={download}>
+              Выгрузить
+            </Button>
+            {canEdit && (
+              <Button type="primary" icon={<PlusOutlined />} onClick={() => openCreate()}>
+                Добавить
+              </Button>
+            )}
+          </Space>
+        </div>
+      }
+      styles={{ body: { padding: 12 } }}
+    >
+      <Table
+        className="dense-table"
+        rowKey="id"
+        dataSource={rows}
+        pagination={false}
+        size="small"
+        bordered
+        scroll={{ x: 1700 }}
+        columns={[
+          {
+            title: 'Код',
+            dataIndex: 'code',
+            width: 130,
+            fixed: 'left',
+            render: (v, r: any) => (
+              <div style={{ paddingLeft: r.depth * 14 }}>
+                {canEdit ? (
+                <Input
+                  size="small"
+                  defaultValue={v}
+                  key={`${r.id}-${v}`}
+                  onBlur={(e) => {
+                    if (e.target.value !== v) {
+                      patch(r.id, { code: e.target.value });
+                      saveField(r.id, { code: e.target.value });
+                    }
+                  }}
+                />
+                ) : (
+                  <span style={{ fontWeight: r.depth === 0 ? 700 : 400 }}>{v}</span>
+                )}
+              </div>
+            ),
+          },
+          {
+            title: 'Наименование',
+            dataIndex: 'name',
+            width: 320,
+            fixed: 'left',
+            render: (v, r: any) =>
+              canEdit ? (
+                <Input
+                  size="small"
+                  defaultValue={v}
+                  key={`${r.id}-${v}`}
+                  onBlur={(e) => {
+                    if (e.target.value !== v) {
+                      patch(r.id, { name: e.target.value });
+                      saveField(r.id, { name: e.target.value });
+                    }
+                  }}
+                />
+              ) : (
+                v
+              ),
+          },
+          ...Array.from({ length: 8 }, (_, i) => {
+            const sem = i + 1;
+            return {
+              title: String(sem),
+              width: 64,
+              align: 'center' as const,
+              render: (_: any, r: any) => {
+                const h = r.hours.find((x: any) => x.semester === sem)?.hours ?? 0;
+                return canEdit ? (
+                  <InputNumber
+                    size="small"
+                    min={0}
+                    max={2000}
+                    value={h}
+                    style={{ width: 56 }}
+                    onChange={(v) => setHour(r, sem, Number(v) || 0)}
+                  />
+                ) : (
+                  h || ''
+                );
+              },
+            };
+          }),
+          {
+            title: 'Всего',
+            width: 80,
+            align: 'center' as const,
+            render: (_: any, r: any) => {
+              const sum = r.hours.reduce((a: number, h: any) => a + h.hours, 0);
+              const bad = sum !== r.totalHours && sum > 0;
+              return canEdit ? (
+                <InputNumber
+                  size="small"
+                  min={0}
+                  value={r.totalHours}
+                  style={{ width: 72, borderColor: bad ? '#fa8c16' : undefined }}
+                  onChange={(v) => {
+                    const val = Number(v) || 0;
+                    patch(r.id, { totalHours: val });
+                    queue(`t${r.id}`, () => updateElement({ id: r.id, patch: { totalHours: val } }).unwrap());
+                  }}
+                />
+              ) : (
+                <span style={{ color: bad ? '#fa8c16' : undefined, fontWeight: bad ? 600 : 400 }}>
+                  {r.totalHours}
+                </span>
+              );
+            },
+          },
+          ...Array.from({ length: 8 }, (_, i) => {
+            const sem = i + 1;
+            return {
+              title: `А${sem}`,
+              width: 74,
+              align: 'center' as const,
+              render: (_: any, r: any) => {
+                const kind = r.attestations.find((x: any) => x.semester === sem)?.kind;
+                return canEdit ? (
+                  <Select
+                    size="small"
+                    allowClear
+                    value={kind}
+                    placeholder="—"
+                    style={{ width: 64 }}
+                    options={FORM_OPTIONS}
+                    onChange={(v) => setForm(r, sem, v)}
+                  />
+                ) : (
+                  kind ? LABEL[kind] : ''
+                );
+              },
+            };
+          }),
+          ...(canEdit
+            ? [
+                {
+                  title: '',
+                  width: 150,
+                  fixed: 'right' as const,
+                  render: (_: any, r: any) => (
+                    <Space size={2}>
+                      <Button size="small" type="text" icon={<ArrowUpOutlined />} onClick={() => move(r, -1)} />
+                      <Button size="small" type="text" icon={<ArrowDownOutlined />} onClick={() => move(r, 1)} />
+                      <Button size="small" type="text" icon={<EditOutlined />} onClick={() => openEdit(r)} />
+                      <Button size="small" type="text" icon={<PlusOutlined />} onClick={() => openCreate(r)} title="Добавить вложенный" />
+                      <Popconfirm
+                        title="Удалить элемент?"
+                        description="Дочерние элементы также будут удалены."
+                        okText="Удалить"
+                        cancelText="Отмена"
+                        okButtonProps={{ danger: true }}
+                        onConfirm={() => removeElement(r)}
+                      >
+                        <Button size="small" type="text" danger icon={<DeleteOutlined />} />
+                      </Popconfirm>
+                    </Space>
+                  ),
+                },
+              ]
+            : []),
+        ]}
+      />
+
+      <Modal
+        title={editing ? 'Редактирование элемента' : 'Новый элемент плана'}
+        open={modalOpen}
+        onOk={submitModal}
+        onCancel={() => setModalOpen(false)}
+        okText="Сохранить"
+        cancelText="Отмена"
+      >
+        <Form form={form} layout="vertical">
+          <Form.Item name="code" label="Шифр (индекс)" rules={[{ required: true, message: 'Укажите шифр' }]}>
+            <Input placeholder="МДК.01.01" />
+          </Form.Item>
+          <Form.Item name="name" label="Наименование" rules={[{ required: true, message: 'Укажите наименование' }]}>
+            <Input placeholder="Разработка программных модулей" />
+          </Form.Item>
+          <Form.Item name="parentId" label="Родительский элемент">
+            <Select
+              showSearch
+              optionFilterProp="label"
+              options={parentOptions.filter((o) => o.value !== editing?.id)}
+              placeholder="— корневой уровень —"
+            />
+          </Form.Item>
+          <Form.Item name="totalHours" label="Общая нагрузка, ч">
+            <InputNumber min={0} style={{ width: '100%' }} />
+          </Form.Item>
+        </Form>
+      </Modal>
+
+      <Drawer
+        title="Журнал изменений"
+        width={460}
+        open={historyOpen}
+        onClose={() => setHistoryOpen(false)}
+      >
+        {history.length === 0 ? (
+          <Typography.Text type="secondary">Записей пока нет</Typography.Text>
+        ) : (
+          <Timeline
+            items={history.map((h: any) => ({
+              color: h.action === 'delete' ? 'red' : h.action === 'create' ? 'green' : 'blue',
+              children: (
+                <div>
+                  <div style={{ fontSize: 13 }}>
+                    <b>{h.user?.fullName || 'система'}</b> · {h.entity} · {h.action}
+                    {h.entityId ? ` #${h.entityId}` : ''}
+                  </div>
+                  <div style={{ fontSize: 12, color: '#8c8c8c' }}>
+                    {new Date(h.createdAt).toLocaleString('ru-RU')}
+                  </div>
+                  {h.details?.code && (
+                    <div style={{ fontSize: 12, color: '#555' }}>шифр: {h.details.code}</div>
+                  )}
+                </div>
+              ),
+            }))}
+          />
+        )}
+      </Drawer>
+    </Card>
+  );
+}

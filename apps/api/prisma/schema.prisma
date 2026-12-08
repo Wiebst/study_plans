@@ -1,0 +1,135 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  ADMIN
+  EDITOR
+  VIEWER
+}
+
+enum AttestationKind {
+  EXAM
+  DIFF_CREDIT
+  COMPLEX_DIFF_CREDIT
+  COMPLEX_EXAM
+  MODULE_EXAM
+  CREDIT
+  CREDIT_GRADED
+  DEFENSE
+  OTHER
+}
+
+model User {
+  id           Int         @id @default(autoincrement())
+  login        String      @unique
+  passwordHash String
+  fullName     String
+  role         Role        @default(EDITOR)
+  isActive     Boolean     @default(true)
+  createdAt    DateTime    @default(now())
+  changeLogs   ChangeLog[]
+}
+
+model ElementType {
+  id       Int              @id @default(autoincrement())
+  code     String
+  name     String
+  sortOrder Int             @default(0)
+  subtypes ElementSubtype[]
+  elements PlanElement[]
+}
+
+model ElementSubtype {
+  id        Int          @id @default(autoincrement())
+  typeId    Int
+  type      ElementType  @relation(fields: [typeId], references: [id], onDelete: Cascade)
+  code      String
+  name      String
+  sortOrder Int          @default(0)
+  elements  PlanElement[]
+}
+
+model StudyPlan {
+  id           Int            @id @default(autoincrement())
+  specialty    String
+  academicYear String
+  isArchived   Boolean        @default(false)
+  createdAt    DateTime       @default(now())
+  updatedAt    DateTime       @updatedAt
+  elements     PlanElement[]
+  files        UploadedFile[]
+  logs         ChangeLog[]
+}
+
+model PlanElement {
+  id           Int               @id @default(autoincrement())
+  planId       Int
+  plan         StudyPlan         @relation(fields: [planId], references: [id], onDelete: Cascade)
+  parentId     Int?
+  parent       PlanElement?      @relation("Tree", fields: [parentId], references: [id], onDelete: Cascade)
+  children     PlanElement[]     @relation("Tree")
+  typeId       Int?
+  type         ElementType?      @relation(fields: [typeId], references: [id], onDelete: SetNull)
+  subtypeId    Int?
+  subtype      ElementSubtype?   @relation(fields: [subtypeId], references: [id], onDelete: SetNull)
+  code         String
+  name         String
+  totalHours   Int               @default(0)
+  sortOrder    Int               @default(0)
+  semesterHours SemesterHour[]
+  attestations  AttestationForm[]
+
+  @@unique([planId, code])
+  @@index([planId, parentId])
+}
+
+model SemesterHour {
+  id        Int         @id @default(autoincrement())
+  elementId Int
+  element   PlanElement @relation(fields: [elementId], references: [id], onDelete: Cascade)
+  semester  Int
+  hours     Int         @default(0)
+
+  @@unique([elementId, semester])
+}
+
+model AttestationForm {
+  id        Int             @id @default(autoincrement())
+  elementId Int
+  element   PlanElement     @relation(fields: [elementId], references: [id], onDelete: Cascade)
+  semester  Int
+  kind      AttestationKind
+  raw       String?
+
+  @@unique([elementId, semester])
+}
+
+model ChangeLog {
+  id        Int        @id @default(autoincrement())
+  userId    Int?
+  user      User?      @relation(fields: [userId], references: [id], onDelete: SetNull)
+  planId    Int?
+  plan      StudyPlan? @relation(fields: [planId], references: [id], onDelete: Cascade)
+  entity    String
+  entityId  Int?
+  action    String
+  details   Json?
+  createdAt DateTime   @default(now())
+
+  @@index([planId, createdAt])
+}
+
+model UploadedFile {
+  id        Int       @id @default(autoincrement())
+  planId    Int
+  plan      StudyPlan @relation(fields: [planId], references: [id], onDelete: Cascade)
+  fileName  String
+  size      Int
+  createdAt DateTime  @default(now())
+}
