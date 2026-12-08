@@ -7,8 +7,8 @@
 ## Стек
 
 - **Клиент:** React 18, TypeScript, Vite, Ant Design, Redux Toolkit / RTK Query
-- **Сервер:** NestJS (Node.js 22), Prisma ORM, PostgreSQL 16
-- **Excel:** ExcelJS (импорт реальных учебных планов и выгрузка)
+- **Сервер:** ASP.NET Core 9 (C#), Entity Framework Core 9, PostgreSQL 16
+- **Excel:** ClosedXML (разбор реальных учебных планов и выгрузка)
 - **Запуск:** Docker Compose (nginx + api + postgres)
 
 ## Быстрый старт (Docker)
@@ -21,7 +21,7 @@ docker compose up --build
 - API: http://localhost:3000/api
 - Postgres: localhost:5433 (plans / plans)
 
-При первом запуске автоматически применяются миграции и создаются пользователи.
+При первом запуске автоматически создаётся схема и пользователи.
 
 **Демо-доступы**
 
@@ -33,27 +33,24 @@ docker compose up --build
 
 ## Запуск для разработки (без Docker)
 
-Нужен локальный PostgreSQL.
+Нужны .NET SDK 9+ и локальный PostgreSQL.
 
 ```bash
-# 1. зависимости
+# 1. база
+createdb study_plans_net
+
+# 2. API (терминал 1) — http://localhost:3000
+dotnet run --project apps/api --urls http://localhost:3000
+
+# 3. клиент (терминал 2) — http://localhost:5173
 npm install
-
-# 2. база
-createdb study_plans
-
-# 3. миграции и начальные данные
-npm --workspace apps/api run prisma:migrate
-npm --workspace apps/api run seed
-
-# 4. API (терминал 1)
-npm run dev:api
-
-# 5. клиент (терминал 2)
 npm run dev:web
 ```
 
-Клиент: http://localhost:5173 (запросы `/api` проксируются на `:3000`).
+Строка подключения — `apps/api/appsettings.json` (`ConnectionStrings:Default`),
+либо переменная окружения `DATABASE_URL` (`postgresql://user:pass@host:5432/db`).
+
+Схема создаётся при старте (`EnsureCreated`), начальные данные — `DbSeeder`.
 
 ## Возможности
 
@@ -65,6 +62,7 @@ npm run dev:web
 - **Импорт Excel:** распознаёт структуру реального учебного плана (колонка «Индекс», шапка из нескольких
   строк, блоки «Всего в семестр» для 8 семестров, формы аттестации, титульный лист со специальностью).
   Иерархия восстанавливается по шифрам: `О.00 → БУП.00 → БУП.01`, `П.00 → ПМ.01 → МДК.01.01`, `УП.01`.
+  Часы родительских элементов пересчитываются как сумма дочерних.
 - **Выгрузка Excel:** файл в формате, который система читает обратно без потерь.
 - **Журнал изменений:** кто, что и когда менял.
 
@@ -72,15 +70,14 @@ npm run dev:web
 
 ```
 apps/
-  api/            NestJS API
-    prisma/       схема, миграции, seed
-    src/
-      auth/       вход, JWT
-      users/      учётные записи
-      dictionaries/ типы и подтипы элементов
-      plans/      планы, элементы, часы, аттестация, импорт/экспорт
+  api/            ASP.NET Core Web API (C#)
+    Controllers/  Auth, Users, Dictionaries, Plans + Elements
+    Data/         AppDbContext (EF Core)
+    Models/       сущности и перечисления
+    Services/     XlsxService, DbSeeder
   web/            React SPA
     src/pages/    вход, список планов, редактор, справочники, пользователи
+docs/ДЕМО.md      сценарий демонстрации на защите
 ```
 
 ## API (кратко)
@@ -88,11 +85,11 @@ apps/
 ```
 POST   /api/auth/login          GET /api/auth/me
 GET    /api/plans               POST /api/plans
-GET    /api/plans/:id           PATCH/DELETE /api/plans/:id
-POST   /api/plans/:id/copy      POST /api/plans/import
-GET    /api/plans/:id/export    GET /api/plans/:id/history
-POST   /api/plans/:id/elements  PATCH/DELETE /api/elements/:id
-PUT    /api/elements/:id/hours  PUT /api/elements/:id/attestation
+GET    /api/plans/{id}          PATCH/DELETE /api/plans/{id}
+POST   /api/plans/{id}/copy     POST /api/plans/import
+GET    /api/plans/{id}/export   GET /api/plans/{id}/history
+POST   /api/plans/{id}/elements PATCH/DELETE /api/elements/{id}
+PUT    /api/elements/{id}/hours PUT /api/elements/{id}/attestation
 GET    /api/dictionaries        (CRUD типов и подтипов — администратор)
 GET    /api/users               (CRUD — администратор)
 ```

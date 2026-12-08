@@ -1,17 +1,13 @@
-FROM node:22-alpine AS build
-WORKDIR /app
-COPY package.json ./
-RUN npm install --no-audit --no-fund
-COPY tsconfig.json ./
-COPY src ./src
-RUN npx tsc -p tsconfig.json
+FROM mcr.microsoft.com/dotnet/sdk:9.0 AS build
+WORKDIR /src
+COPY StudyPlans.Api.csproj ./
+RUN dotnet restore
+COPY . ./
+RUN dotnet publish -c Release -o /app/publish
 
-FROM node:22-alpine
+FROM mcr.microsoft.com/dotnet/aspnet:9.0
 WORKDIR /app
-COPY package.json ./
-RUN npm install --no-audit --no-fund
-COPY prisma ./prisma
-COPY --from=build /app/dist ./dist
-RUN npx prisma generate
+COPY --from=build /app/publish ./
+ENV ASPNETCORE_URLS=http://+:3000
 EXPOSE 3000
-CMD ["sh", "-c", "npx prisma migrate deploy && node prisma/seed.js && node dist/main.js"]
+ENTRYPOINT ["dotnet", "StudyPlans.Api.dll"]

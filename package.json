@@ -3,13 +3,11 @@
   "private": true,
   "version": "1.0.0",
   "workspaces": [
-    "apps/*"
+    "apps/web"
   ],
   "scripts": {
-    "dev:api": "npm --workspace apps/api run dev",
+    "dev:api": "dotnet run --project apps/api --urls http://localhost:3000",
     "dev:web": "npm --workspace apps/web run dev",
-    "build": "npm --workspace apps/api run build && npm --workspace apps/web run build",
-    "db:migrate": "npm --workspace apps/api run prisma:migrate",
-    "db:seed": "npm --workspace apps/api run seed"
+    "build": "dotnet publish apps/api -c Release -o apps/api/publish && npm --workspace apps/web run build"
   }
 }

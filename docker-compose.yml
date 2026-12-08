@@ -18,9 +18,9 @@ services:
   api:
     build: ./apps/api
     environment:
-      DATABASE_URL: postgresql://plans:plans@db:5432/plans?schema=public
-      JWT_SECRET: study-plans-secret
-      PORT: 3000
+      DATABASE_URL: postgresql://plans:plans@db:5432/plans
+      JWT_SECRET: study-plans-secret-key-2026-very-long-and-secure
+      ASPNETCORE_URLS: http://+:3000
     depends_on:
       db:
         condition: service_healthy
