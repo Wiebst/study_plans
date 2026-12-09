@@ -409,8 +409,10 @@ public class PlansController : ControllerBase
                         _db.SemesterHours.Add(new SemesterHour { ElementId = element.Id, Semester = i + 1, Hours = row.Hours[i] });
                 }
 
-                // по предмету допускается только одна форма аттестации — берём первую по семестру
-                var singleForm = row.Forms.OrderBy(f => f.Semester).FirstOrDefault();
+                // по предмету допускается только одна форма аттестации — берём первую по семестру;
+                // разделам и циклам (шифр оканчивается на .00) аттестация не назначается
+                var isSectionRow = row.Code.Trim().EndsWith(".00");
+                var singleForm = isSectionRow ? default : row.Forms.OrderBy(f => f.Semester).FirstOrDefault();
                 if (singleForm != default)
                     _db.AttestationForms.Add(new AttestationForm
                     {
@@ -676,6 +678,10 @@ public class ElementsController : ControllerBase
 
         foreach (var item in request.Forms)
             if (item.Semester is < 1 or > 8) return BadRequest(new { message = "Семестр должен быть от 1 до 8" });
+
+        var isSection = element.Code.Trim().EndsWith(".00") || _db.PlanElements.Any(e => e.ParentId == id);
+        if (isSection && request.Forms.Count > 0)
+            return BadRequest(new { message = "Разделам и циклам аттестация не назначается" });
 
         var existing = _db.AttestationForms.Where(a => a.ElementId == id).ToList();
         _db.AttestationForms.RemoveRange(existing);

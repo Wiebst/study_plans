@@ -44,6 +44,34 @@ body {
   padding: 4px 6px !important;
 }
 
+/* разделы и циклы: визуально отличаются от предметов */
+.dense-table .section-row > td {
+  background: #f4f7fc !important;
+}
+
+.dense-table .section-row input {
+  font-weight: 600;
+  color: #1f2d3d;
+  background: #eef3fb;
+  border-color: #d8e3f4;
+}
+
+.dense-table .cycle-row > td {
+  background: #e8effa !important;
+}
+
+.dense-table .cycle-row input {
+  font-weight: 700;
+  color: #102a43;
+  background: #dde8f8;
+  border-color: #c9d9f0;
+}
+
+.dense-table .section-row:hover > td,
+.dense-table .cycle-row:hover > td {
+  background: #e3ebf8 !important;
+}
+
 .dict-grid {
   display: grid;
   grid-template-columns: 1fr 1fr;

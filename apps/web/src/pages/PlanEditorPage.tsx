@@ -22,7 +22,6 @@ import {
   ArrowLeftOutlined,
   DeleteOutlined,
   DownloadOutlined,
-  EditOutlined,
   HistoryOutlined,
   PlusOutlined,
 } from '@ant-design/icons';
@@ -114,7 +113,6 @@ export default function PlanEditorPage() {
   const [attOpen, setAttOpen] = useState(false);
   const [attSemester, setAttSemester] = useState(1);
   const [attKind, setAttKind] = useState('EXAM');
-  const [editing, setEditing] = useState<Element | null>(null);
   const [form] = Form.useForm();
 
   const timers = useRef<Record<string, any>>({});
@@ -124,6 +122,15 @@ export default function PlanEditorPage() {
   }, [data]);
 
   const rows = useMemo(() => flattenRows(elements), [elements]);
+
+  // разделы/циклы/модули: шифр оканчивается на .00 или есть дочерние элементы
+  const sectionIds = useMemo(() => {
+    const withChildren = new Set<number>();
+    for (const e of elements) if (e.parentId != null) withChildren.add(e.parentId);
+    return new Set(elements.filter((e) => e.code.trim().endsWith('.00') || withChildren.has(e.id)).map((e) => e.id));
+  }, [elements]);
+
+  const isSection = (r: any) => sectionIds.has(r.id);
 
   const totalMismatch = useMemo(() => {
     const bad = elements.filter((e) => {
@@ -202,34 +209,21 @@ export default function PlanEditorPage() {
 
 
   const openCreate = (parent?: Element) => {
-    setEditing(null);
     form.resetFields();
     form.setFieldsValue({ parentId: parent?.id ?? null, totalHours: 0 });
     setModalOpen(true);
   };
 
-  const openEdit = (el: Element) => {
-    setEditing(el);
-    form.setFieldsValue({ code: el.code, name: el.name, parentId: el.parentId, totalHours: el.totalHours });
-    setModalOpen(true);
-  };
 
   const submitModal = async () => {
     const values = await form.validateFields();
     try {
-      if (editing) {
-        await updateElement({ id: editing.id, patch: values }).unwrap();
-        patch(editing.id, values as Partial<Element>);
-        message.success('Элемент сохранён');
-      } else {
-        await createElement({ planId, data: values }).unwrap();
-        message.success('Элемент добавлен');
-        // перезагрузка плана
-        const refreshed = await fetch(`/api/plans/${planId}`, {
-          headers: { authorization: `Bearer ${token}` },
-        }).then((r) => r.json());
-        setElements(refreshed.elements);
-      }
+      await createElement({ planId, data: values }).unwrap();
+      message.success('Элемент добавлен');
+      const refreshed = await fetch(`/api/plans/${planId}`, {
+        headers: { authorization: `Bearer ${token}` },
+      }).then((r) => r.json());
+      setElements(refreshed.elements);
       setModalOpen(false);
     } catch (e: any) {
       const detail = Array.isArray(e?.data?.message) ? e.data.message[0] : e?.data?.message;
@@ -319,6 +313,7 @@ export default function PlanEditorPage() {
         className="dense-table"
         rowKey="id"
         dataSource={rows}
+        rowClassName={(r: any) => (isSection(r) ? (r.depth === 0 ? 'cycle-row' : 'section-row') : '')}
         pagination={false}
         size="small"
         bordered
@@ -435,6 +430,13 @@ export default function PlanEditorPage() {
                 width: 64,
                 align: 'center' as const,
                 render: (_: any, r: any) => {
+                  if (isSection(r)) {
+                    return (
+                      <Tooltip title="Раздел: аттестация назначается только предметам">
+                        <span style={{ color: '#c0c4cc' }}>—</span>
+                      </Tooltip>
+                    );
+                  }
                   const current = [...r.attestations].sort((a: any, b: any) => a.semester - b.semester)[0];
                   if (!canEdit) return current ? current.semester : '';
                   return (
@@ -449,6 +451,7 @@ export default function PlanEditorPage() {
                 width: 90,
                 align: 'center' as const,
                 render: (_: any, r: any) => {
+                  if (isSection(r)) return <span style={{ color: '#c0c4cc' }}>—</span>;
                   const current = [...r.attestations].sort((a: any, b: any) => a.semester - b.semester)[0];
                   if (!canEdit) return current ? LABEL[current.kind] || current.raw || current.kind : '';
                   return (
@@ -476,7 +479,6 @@ export default function PlanEditorPage() {
                   fixed: 'right' as const,
                   render: (_: any, r: any) => (
                     <Space size={2}>
-                      <Button size="small" type="text" icon={<EditOutlined />} onClick={() => openEdit(r)} />
                       <Popconfirm
                         title="Удалить элемент?"
                         description="Дочерние элементы также будут удалены."
@@ -496,7 +498,7 @@ export default function PlanEditorPage() {
       />
 
       <Modal
-        title={editing ? 'Редактирование элемента' : 'Новый элемент плана'}
+        title="Новый элемент плана"
         open={modalOpen}
         onOk={submitModal}
         onCancel={() => setModalOpen(false)}
@@ -514,7 +516,7 @@ export default function PlanEditorPage() {
             <Select
               showSearch
               optionFilterProp="label"
-              options={parentOptions.filter((o) => o.value !== editing?.id)}
+              options={parentOptions}
               placeholder="— корневой уровень —"
             />
           </Form.Item>
