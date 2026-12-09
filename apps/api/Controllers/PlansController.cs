@@ -545,12 +545,25 @@ public class PlansController : ControllerBase
         foreach (var (id, hours, total) in updates)
         {
             var existing = db.SemesterHours.Where(h => h.ElementId == id).ToList();
-            db.SemesterHours.RemoveRange(existing);
-            for (var i = 0; i < 8; i++)
-                if (hours[i] > 0)
-                    db.SemesterHours.Add(new SemesterHour { ElementId = id, Semester = i + 1, Hours = hours[i] });
+            var current = existing.ToDictionary(h => h.Semester, h => h.Hours);
 
-            if (byId.TryGetValue(id, out var el)) el.TotalHours = total;
+            var same = true;
+            for (var i = 0; i < 8; i++)
+            {
+                var value = hours[i] > 0 ? hours[i] : 0;
+                var old = current.TryGetValue(i + 1, out var v) ? v : 0;
+                if (value != old) { same = false; break; }
+            }
+
+            if (!same)
+            {
+                db.SemesterHours.RemoveRange(existing);
+                for (var i = 0; i < 8; i++)
+                    if (hours[i] > 0)
+                        db.SemesterHours.Add(new SemesterHour { ElementId = id, Semester = i + 1, Hours = hours[i] });
+            }
+
+            if (byId.TryGetValue(id, out var el) && el.TotalHours != total) el.TotalHours = total;
         }
         db.SaveChanges();
     }
@@ -627,7 +640,9 @@ public class ElementsController : ControllerBase
             return BadRequest(new { message = "Шифр уже используется в этом учебном плане" });
         }
 
-        PlansController.RecalcParentHours(_db, element.PlanId);
+        // суммы меняются только при перемещении элемента; переименование не требует пересчёта
+        if (request.ParentId.HasValue)
+            PlansController.RecalcParentHours(_db, element.PlanId);
 
         _audit.Log(User.UserId(), element.PlanId, "element", element.Id, "update", new
         {

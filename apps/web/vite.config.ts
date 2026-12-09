@@ -21,4 +21,17 @@ export default defineConfig({
       },
     },
   },
+  build: {
+    target: 'es2020',
+    chunkSizeWarningLimit: 1200,
+    rollupOptions: {
+      output: {
+        manualChunks: {
+          react: ['react', 'react-dom', 'react-router-dom'],
+          antd: ['antd', '@ant-design/icons'],
+          state: ['@reduxjs/toolkit', 'react-redux'],
+        },
+      },
+    },
+  },
 });
