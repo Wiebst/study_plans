@@ -155,7 +155,7 @@ export default function PlanEditorPage() {
       if (kids.length === 0) {
         const hours = new Array(8).fill(0);
         for (const h of el.hours) if (h.semester >= 1 && h.semester <= 8) hours[h.semester - 1] = h.hours;
-        return { hours, total: el.totalHours };
+        return { hours, total: hours.reduce((a: number, b: number) => a + b, 0) };
       }
       const hours = new Array(8).fill(0);
       let total = 0;
@@ -171,14 +171,6 @@ export default function PlanEditorPage() {
     return map;
   }, [elements, childrenByParent]);
 
-  const totalMismatch = useMemo(() => {
-    const bad = elements.filter((e) => {
-      if (childrenByParent.has(e.id)) return false; // у разделов суммы считаются автоматически
-      const sum = e.hours.reduce((a, h) => a + h.hours, 0);
-      return sum !== e.totalHours && sum > 0;
-    });
-    return bad.length;
-  }, [elements, childrenByParent]);
 
   const queue = (key: string, fn: () => Promise<unknown>) => {
     setStatus('pending');
@@ -250,7 +242,7 @@ export default function PlanEditorPage() {
 
   const openCreate = (parent?: Element) => {
     form.resetFields();
-    form.setFieldsValue({ parentId: parent?.id ?? null, totalHours: 0 });
+    form.setFieldsValue({ parentId: parent?.id ?? null });
     setModalOpen(true);
   };
 
@@ -321,11 +313,6 @@ export default function PlanEditorPage() {
               <Space size={6} style={{ marginTop: 2 }}>
                 <Tag>{data.academicYear}</Tag>
                 <Tag color="blue">{elements.length} элементов</Tag>
-                {totalMismatch > 0 && (
-                  <Tooltip title="Сумма часов по семестрам не совпадает с общей нагрузкой">
-                    <Tag color="orange">{totalMismatch} расхождений</Tag>
-                  </Tooltip>
-                )}
               </Space>
             </div>
           </Space>
@@ -357,7 +344,7 @@ export default function PlanEditorPage() {
         pagination={false}
         size="small"
         bordered
-        scroll={{ x: 1366 }}
+        scroll={{ x: 1260 }}
         columns={[
           {
             title: 'Код',
@@ -450,30 +437,13 @@ export default function PlanEditorPage() {
             align: 'center' as const,
             render: (_: any, r: any) => {
               const computed = computedTotals.get(r.id);
-              if (computed) {
-                return (
-                  <span style={{ fontWeight: 600 }} title="Сумма общей нагрузки вложенных предметов">
-                    {computed.total}
-                  </span>
-                );
-              }
-              const sum = r.hours.reduce((a: number, h: any) => a + h.hours, 0);
-              const bad = sum !== r.totalHours && sum > 0;
-              return canEdit ? (
-                <InputNumber
-                  size="small"
-                  min={0}
-                  value={r.totalHours}
-                  style={{ width: 72, borderColor: bad ? '#fa8c16' : undefined }}
-                  onChange={(v) => {
-                    const val = Number(v) || 0;
-                    patch(r.id, { totalHours: val });
-                    queue(`t${r.id}`, () => updateElement({ id: r.id, patch: { totalHours: val } }).unwrap());
-                  }}
-                />
-              ) : (
-                <span style={{ color: bad ? '#fa8c16' : undefined, fontWeight: bad ? 600 : 400 }}>
-                  {r.totalHours}
+              const total = computed ? computed.total : r.hours.reduce((a: number, h: any) => a + h.hours, 0);
+              return (
+                <span
+                  style={{ fontWeight: computed ? 600 : 400 }}
+                  title={computed ? 'Сумма общей нагрузки вложенных предметов' : 'Сумма часов по семестрам'}
+                >
+                  {total}
                 </span>
               );
             },
@@ -532,21 +502,20 @@ export default function PlanEditorPage() {
             ? [
                 {
                   title: '',
-                  width: 96,
+                  width: 64,
+                  align: 'center' as const,
                   fixed: 'right' as const,
                   render: (_: any, r: any) => (
-                    <Space size={2}>
-                      <Popconfirm
-                        title="Удалить элемент?"
-                        description="Дочерние элементы также будут удалены."
-                        okText="Удалить"
-                        cancelText="Отмена"
-                        okButtonProps={{ danger: true }}
-                        onConfirm={() => removeElement(r)}
-                      >
-                        <Button size="small" type="text" danger icon={<DeleteOutlined />} />
-                      </Popconfirm>
-                    </Space>
+                    <Popconfirm
+                      title="Удалить элемент?"
+                      description="Дочерние элементы также будут удалены."
+                      okText="Удалить"
+                      cancelText="Отмена"
+                      okButtonProps={{ danger: true }}
+                      onConfirm={() => removeElement(r)}
+                    >
+                      <Button size="small" type="text" danger icon={<DeleteOutlined />} />
+                    </Popconfirm>
                   ),
                 },
               ]
@@ -576,9 +545,6 @@ export default function PlanEditorPage() {
               options={parentOptions}
               placeholder="— корневой уровень —"
             />
-          </Form.Item>
-          <Form.Item name="totalHours" label="Общая нагрузка, ч">
-            <InputNumber min={0} style={{ width: '100%' }} />
           </Form.Item>
         </Form>
       </Modal>

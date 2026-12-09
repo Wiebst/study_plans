@@ -519,7 +519,11 @@ public class PlansController : ControllerBase
                 var own = new int[8];
                 foreach (var h in el.SemesterHours)
                     if (h.Semester is >= 1 and <= 8) own[h.Semester - 1] = h.Hours;
-                return (own, el.TotalHours);
+
+                // общая нагрузка предмета = сумма его часов по семестрам
+                var ownTotal = own.Sum();
+                if (el.TotalHours != ownTotal) el.TotalHours = ownTotal;
+                return (own, ownTotal);
             }
 
             var sum = new int[8];
