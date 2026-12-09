@@ -6,7 +6,6 @@ import {
   Drawer,
   Form,
   Input,
-  InputNumber,
   Modal,
   Popconfirm,
   Select,
@@ -106,9 +105,14 @@ export default function PlanEditorPage() {
   const [createElement] = useCreateElementMutation();
 
   const [tableHeight, setTableHeight] = useState(() => Math.max(360, window.innerHeight - 300));
+  // на широком экране таблица помещается целиком — закреплённые колонки не нужны
+  const [wideScreen, setWideScreen] = useState(() => window.innerWidth >= 1500);
 
   useEffect(() => {
-    const onResize = () => setTableHeight(Math.max(360, window.innerHeight - 300));
+    const onResize = () => {
+      setTableHeight(Math.max(360, window.innerHeight - 300));
+      setWideScreen(window.innerWidth >= 1500);
+    };
     window.addEventListener('resize', onResize);
     return () => window.removeEventListener('resize', onResize);
   }, []);
@@ -351,7 +355,6 @@ export default function PlanEditorPage() {
         rowClassName={(r: any) => (isSection(r) ? (r.depth === 0 ? 'cycle-row' : 'section-row') : '')}
         pagination={false}
         size="small"
-        bordered
         virtual
         scroll={{ x: 1260, y: tableHeight }}
         columns={[
@@ -359,14 +362,15 @@ export default function PlanEditorPage() {
             title: 'Код',
             dataIndex: 'code',
             width: 130,
-            fixed: 'left',
+            fixed: wideScreen ? undefined : ('left' as const),
             onHeaderCell: () => ({ style: { textAlign: 'center' } }),
             render: (v, r: any) => (
               <div style={{ paddingLeft: r.depth * 14 }}>
                 {canEdit ? (
-                <Input
-                  size="small"
+                <input
+                  className="cell-input cell-input-code"
                   defaultValue={v}
+                  spellCheck={false}
                   key={`${r.id}-${v}`}
                   onBlur={(e) => {
                     if (e.target.value !== v) {
@@ -385,13 +389,14 @@ export default function PlanEditorPage() {
             title: 'Наименование',
             dataIndex: 'name',
             width: 320,
-            fixed: 'left',
+            fixed: wideScreen ? undefined : ('left' as const),
             onHeaderCell: () => ({ style: { textAlign: 'center' } }),
             render: (v, r: any) =>
               canEdit ? (
-                <Input
-                  size="small"
+                <input
+                  className="cell-input"
                   defaultValue={v}
+                  spellCheck={false}
                   key={`${r.id}-${v}`}
                   onBlur={(e) => {
                     if (e.target.value !== v) {
@@ -425,13 +430,14 @@ export default function PlanEditorPage() {
                   }
                   const h = r.hours.find((x: any) => x.semester === sem)?.hours ?? 0;
                   return canEdit ? (
-                    <InputNumber
-                      size="small"
+                    <input
+                      type="number"
+                      className="cell-input cell-input-num"
                       min={0}
                       max={2000}
-                      value={h}
-                      style={{ width: 56 }}
-                      onChange={(v) => setHour(r, sem, Number(v) || 0)}
+                      value={h === 0 ? '' : h}
+                      onFocus={(e) => e.currentTarget.select()}
+                      onChange={(e) => setHour(r, sem, Number(e.target.value) || 0)}
                     />
                   ) : (
                     h || ''
@@ -513,7 +519,7 @@ export default function PlanEditorPage() {
                   title: '',
                   width: 64,
                   align: 'center' as const,
-                  fixed: 'right' as const,
+                  fixed: wideScreen ? undefined : ('right' as const),
                   render: (_: any, r: any) => (
                     <Popconfirm
                       title="Удалить элемент?"

@@ -72,6 +72,56 @@ body {
   background: #e3ebf8 !important;
 }
 
+.dense-table .ant-table-tbody-virtual-holder {
+  overscroll-behavior: contain;
+}
+
+/* в виртуальной таблице рамки рисуем только по горизонтали — меньше отрисовки */
+.dense-table .ant-table-cell {
+  border-inline-end: none !important;
+}
+
+/* лёгкие нативные поля вместо компонентов Ant Design — быстрее прокрутка */
+.cell-input {
+  width: 100%;
+  height: 24px;
+  box-sizing: border-box;
+  padding: 2px 6px;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  background: transparent;
+  font: inherit;
+  color: inherit;
+  font-weight: inherit;
+}
+
+.cell-input:hover {
+  background: #fff;
+  border-color: #d9d9d9;
+}
+
+.cell-input:focus {
+  outline: none;
+  background: #fff;
+  border-color: #1f6feb;
+}
+
+.cell-input-code,
+.cell-input-num {
+  text-align: center;
+}
+
+.cell-input-num::-webkit-outer-spin-button,
+.cell-input-num::-webkit-inner-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+
+.cell-input-num {
+  -moz-appearance: textfield;
+  appearance: textfield;
+}
+
 .dict-grid {
   display: grid;
   grid-template-columns: 1fr 1fr;

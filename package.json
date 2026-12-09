@@ -8,6 +8,7 @@
   "scripts": {
     "dev:api": "dotnet run --project apps/api --urls http://localhost:3000",
     "dev:web": "npm --workspace apps/web run dev",
-    "build": "dotnet publish apps/api -c Release -o apps/api/publish && npm --workspace apps/web run build"
+    "build": "dotnet publish apps/api -c Release -o apps/api/publish && npm --workspace apps/web run build",
+    "preview:web": "npm --workspace apps/web exec -- vite preview"
   }
 }
