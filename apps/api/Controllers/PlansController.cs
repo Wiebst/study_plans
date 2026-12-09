@@ -22,11 +22,13 @@ public class PlansController : ControllerBase
 {
     private readonly AppDbContext _db;
     private readonly XlsxService _xlsx;
+    private readonly AuditService _audit;
 
-    public PlansController(AppDbContext db, XlsxService xlsx)
+    public PlansController(AppDbContext db, XlsxService xlsx, AuditService audit)
     {
         _db = db;
         _xlsx = xlsx;
+        _audit = audit;
     }
 
     // ------------------------------------------------------------------ список и карточка
@@ -407,8 +409,16 @@ public class PlansController : ControllerBase
                         _db.SemesterHours.Add(new SemesterHour { ElementId = element.Id, Semester = i + 1, Hours = row.Hours[i] });
                 }
 
-                foreach (var f in row.Forms)
-                    _db.AttestationForms.Add(new AttestationForm { ElementId = element.Id, Semester = f.Semester, Kind = f.Kind, Raw = f.Raw });
+                // по предмету допускается только одна форма аттестации — берём первую по семестру
+                var singleForm = row.Forms.OrderBy(f => f.Semester).FirstOrDefault();
+                if (singleForm != default)
+                    _db.AttestationForms.Add(new AttestationForm
+                    {
+                        ElementId = element.Id,
+                        Semester = singleForm.Semester,
+                        Kind = singleForm.Kind,
+                        Raw = singleForm.Raw
+                    });
 
                 _db.SaveChanges();
             }
@@ -533,19 +543,7 @@ public class PlansController : ControllerBase
         => ex.InnerException is Npgsql.PostgresException pg && pg.SqlState == "23505";
 
     private void Log(int? planId, string entity, int? entityId, string action, object? details)
-    {
-        var userId = User.UserId();
-        _db.ChangeLogs.Add(new ChangeLog
-        {
-            UserId = userId == 0 ? null : userId,
-            PlanId = planId,
-            Entity = entity,
-            EntityId = entityId,
-            Action = action,
-            Details = details == null ? null : JsonDocument.Parse(JsonSerializer.Serialize(details))
-        });
-        try { _db.SaveChanges(); } catch { /* журнал не должен ломать основную операцию */ }
-    }
+        => _audit.Log(User.UserId(), planId, entity, entityId, action, details);
 }
 
 [ApiController]
@@ -554,8 +552,13 @@ public class PlansController : ControllerBase
 public class ElementsController : ControllerBase
 {
     private readonly AppDbContext _db;
+    private readonly AuditService _audit;
 
-    public ElementsController(AppDbContext db) => _db = db;
+    public ElementsController(AppDbContext db, AuditService audit)
+    {
+        _db = db;
+        _audit = audit;
+    }
 
     [HttpPatch("{id:int}")]
     public IActionResult Update(int id, [FromBody] ElementPatchRequest request)
@@ -607,6 +610,14 @@ public class ElementsController : ControllerBase
             return BadRequest(new { message = "Шифр уже используется в этом учебном плане" });
         }
 
+        _audit.Log(User.UserId(), element.PlanId, "element", element.Id, "update", new
+        {
+            code = element.Code,
+            name = element.Name,
+            parentId = element.ParentId,
+            sortOrder = element.SortOrder
+        });
+
         return Ok(new { id = element.Id, code = element.Code, name = element.Name, parentId = element.ParentId });
     }
 
@@ -615,8 +626,11 @@ public class ElementsController : ControllerBase
     {
         var element = _db.PlanElements.FirstOrDefault(e => e.Id == id);
         if (element == null) return NotFound(new { message = "Элемент не найден" });
+        var planId = element.PlanId;
+        var code = element.Code;
         _db.PlanElements.Remove(element);
         _db.SaveChanges();
+        _audit.Log(User.UserId(), planId, "element", id, "delete", new { code });
         return Ok(new { ok = true });
     }
 
@@ -666,15 +680,17 @@ public class ElementsController : ControllerBase
         var existing = _db.AttestationForms.Where(a => a.ElementId == id).ToList();
         _db.AttestationForms.RemoveRange(existing);
 
-        foreach (var item in request.Forms)
+        // у предмета может быть только одна форма аттестации
+        var form = request.Forms.OrderBy(f => f.Semester).FirstOrDefault();
+        if (form != null)
         {
-            var kind = Enum.TryParse<AttestationKind>(item.Kind, true, out var parsed) ? parsed : AttestationKind.OTHER;
+            var kind = Enum.TryParse<AttestationKind>(form.Kind, true, out var parsed) ? parsed : AttestationKind.OTHER;
             _db.AttestationForms.Add(new AttestationForm
             {
                 ElementId = id,
-                Semester = item.Semester,
+                Semester = form.Semester,
                 Kind = kind,
-                Raw = item.Raw
+                Raw = form.Raw
             });
         }
         _db.SaveChanges();

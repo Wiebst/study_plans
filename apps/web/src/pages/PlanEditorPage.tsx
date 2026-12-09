@@ -55,6 +55,20 @@ const FORM_OPTIONS = [
 ];
 const LABEL: Record<string, string> = Object.fromEntries(FORM_OPTIONS.map((o) => [o.value, o.label]));
 
+const FULL_LABEL: Record<string, string> = {
+  EXAM: 'Экзамен',
+  DIFF_CREDIT: 'Дифференцированный зачёт',
+  COMPLEX_DIFF_CREDIT: 'Комплексный диф. зачёт',
+  COMPLEX_EXAM: 'Комплексный экзамен',
+  MODULE_EXAM: 'Экзамен по модулю',
+  CREDIT: 'Зачёт',
+  CREDIT_GRADED: 'Зачёт с оценкой',
+  DEFENSE: 'Защита',
+  OTHER: 'Другое',
+};
+
+const FORM_OPTIONS_FULL = FORM_OPTIONS.map((o) => ({ value: o.value, label: FULL_LABEL[o.value] }));
+
 function flattenRows(list: Element[]): any[] {
   const byParent = new Map<number | null, Element[]>();
   for (const el of list) {
@@ -98,6 +112,10 @@ export default function PlanEditorPage() {
   const { data: history = [] } = useGetHistoryQuery(planId, { skip: !historyOpen });
 
   const [modalOpen, setModalOpen] = useState(false);
+  const [attElement, setAttElement] = useState<Element | null>(null);
+  const [attOpen, setAttOpen] = useState(false);
+  const [attSemester, setAttSemester] = useState(1);
+  const [attKind, setAttKind] = useState('EXAM');
   const [editing, setEditing] = useState<Element | null>(null);
   const [form] = Form.useForm();
 
@@ -155,18 +173,34 @@ export default function PlanEditorPage() {
     queue(`h${el.id}-${semester}`, () => saveHours({ id: el.id, hours: [{ semester, hours: value }] }).unwrap());
   };
 
-  const setForm = (el: Element, semester: number, kind?: string) => {
-    const forms = el.attestations.filter((a) => a.semester !== semester);
-    if (kind) forms.push({ semester, kind, raw: LABEL[kind] });
-    forms.sort((a, b) => a.semester - b.semester);
-    patch(el.id, { attestations: forms });
-    queue(`a${el.id}-${semester}`, () =>
-      saveAttestation({
-        id: el.id,
-        forms: forms.map((f) => ({ semester: f.semester, kind: f.kind, raw: f.raw || undefined })),
-      }).unwrap(),
-    );
+  const openAttestation = (el: Element) => {
+    const current = [...el.attestations].sort((a, b) => a.semester - b.semester)[0];
+    setAttElement(el);
+    setAttSemester(current?.semester ?? 1);
+    setAttKind(current?.kind ?? 'EXAM');
+    setAttOpen(true);
   };
+
+  const applyAttestation = async (forms: { semester: number; kind: string; raw?: string }[]) => {
+    if (!attElement) return;
+    const sorted = [...forms].sort((a, b) => a.semester - b.semester);
+    patch(attElement.id, { attestations: sorted as any });
+    setAttElement({ ...attElement, attestations: sorted as any });
+    setStatus('saving');
+    try {
+      await saveAttestation({ id: attElement.id, forms: sorted }).unwrap();
+      setStatus('saved');
+      setAttOpen(false);
+      message.success(sorted.length ? 'Форма аттестации сохранена' : 'Форма аттестации удалена');
+    } catch {
+      setStatus('error');
+      message.error('Не удалось сохранить форму аттестации');
+    }
+  };
+
+  const saveAtt = () => applyAttestation([{ semester: attSemester, kind: attKind, raw: LABEL[attKind] }]);
+
+  const clearAtt = () => applyAttestation([]);
 
   const move = async (el: Element, dir: -1 | 1) => {
     const siblings = elements
@@ -305,7 +339,7 @@ export default function PlanEditorPage() {
         pagination={false}
         size="small"
         bordered
-        scroll={{ x: 1700 }}
+        scroll={{ x: 1420 }}
         columns={[
           {
             title: 'Код',
@@ -354,29 +388,33 @@ export default function PlanEditorPage() {
                 v
               ),
           },
-          ...Array.from({ length: 8 }, (_, i) => {
-            const sem = i + 1;
-            return {
-              title: String(sem),
-              width: 64,
-              align: 'center' as const,
-              render: (_: any, r: any) => {
-                const h = r.hours.find((x: any) => x.semester === sem)?.hours ?? 0;
-                return canEdit ? (
-                  <InputNumber
-                    size="small"
-                    min={0}
-                    max={2000}
-                    value={h}
-                    style={{ width: 56 }}
-                    onChange={(v) => setHour(r, sem, Number(v) || 0)}
-                  />
-                ) : (
-                  h || ''
-                );
-              },
-            };
-          }),
+          {
+            title: 'Семестр',
+            onHeaderCell: () => ({ style: { textAlign: 'left', paddingLeft: 12 } }),
+            children: Array.from({ length: 8 }, (_, i) => {
+              const sem = i + 1;
+              return {
+                title: String(sem),
+                width: 64,
+                align: 'center' as const,
+                render: (_: any, r: any) => {
+                  const h = r.hours.find((x: any) => x.semester === sem)?.hours ?? 0;
+                  return canEdit ? (
+                    <InputNumber
+                      size="small"
+                      min={0}
+                      max={2000}
+                      value={h}
+                      style={{ width: 56 }}
+                      onChange={(v) => setHour(r, sem, Number(v) || 0)}
+                    />
+                  ) : (
+                    h || ''
+                  );
+                },
+              };
+            }),
+          },
           {
             title: 'Всего',
             width: 80,
@@ -403,30 +441,47 @@ export default function PlanEditorPage() {
               );
             },
           },
-          ...Array.from({ length: 8 }, (_, i) => {
-            const sem = i + 1;
-            return {
-              title: `А${sem}`,
-              width: 74,
-              align: 'center' as const,
-              render: (_: any, r: any) => {
-                const kind = r.attestations.find((x: any) => x.semester === sem)?.kind;
-                return canEdit ? (
-                  <Select
-                    size="small"
-                    allowClear
-                    value={kind}
-                    placeholder="—"
-                    style={{ width: 64 }}
-                    options={FORM_OPTIONS}
-                    onChange={(v) => setForm(r, sem, v)}
-                  />
-                ) : (
-                  kind ? LABEL[kind] : ''
-                );
+          {
+            title: 'Аттестация',
+            children: [
+              {
+                title: 'Сем.',
+                width: 64,
+                align: 'center' as const,
+                render: (_: any, r: any) => {
+                  const current = [...r.attestations].sort((a: any, b: any) => a.semester - b.semester)[0];
+                  if (!canEdit) return current ? current.semester : '';
+                  return (
+                    <div style={{ cursor: 'pointer', minHeight: 22 }} onClick={() => openAttestation(r)}>
+                      {current ? current.semester : <span style={{ color: '#bfbfbf' }}>—</span>}
+                    </div>
+                  );
+                },
               },
-            };
-          }),
+              {
+                title: 'Форма',
+                width: 90,
+                align: 'center' as const,
+                render: (_: any, r: any) => {
+                  const current = [...r.attestations].sort((a: any, b: any) => a.semester - b.semester)[0];
+                  if (!canEdit) return current ? LABEL[current.kind] || current.raw || current.kind : '';
+                  return (
+                    <div style={{ cursor: 'pointer', minHeight: 22 }} onClick={() => openAttestation(r)}>
+                      {current ? (
+                        <Tooltip title={FULL_LABEL[current.kind] || current.raw}>
+                          <Tag color="purple" style={{ marginInlineEnd: 0 }}>
+                            {LABEL[current.kind] || current.raw || current.kind}
+                          </Tag>
+                        </Tooltip>
+                      ) : (
+                        <span style={{ color: '#bfbfbf' }}>назначить</span>
+                      )}
+                    </div>
+                  );
+                },
+              },
+            ],
+          },
           ...(canEdit
             ? [
                 {
@@ -435,10 +490,13 @@ export default function PlanEditorPage() {
                   fixed: 'right' as const,
                   render: (_: any, r: any) => (
                     <Space size={2}>
-                      <Button size="small" type="text" icon={<ArrowUpOutlined />} onClick={() => move(r, -1)} />
-                      <Button size="small" type="text" icon={<ArrowDownOutlined />} onClick={() => move(r, 1)} />
+                      {r.depth > 0 && (
+                        <>
+                          <Button size="small" type="text" icon={<ArrowUpOutlined />} onClick={() => move(r, -1)} />
+                          <Button size="small" type="text" icon={<ArrowDownOutlined />} onClick={() => move(r, 1)} />
+                        </>
+                      )}
                       <Button size="small" type="text" icon={<EditOutlined />} onClick={() => openEdit(r)} />
-                      <Button size="small" type="text" icon={<PlusOutlined />} onClick={() => openCreate(r)} title="Добавить вложенный" />
                       <Popconfirm
                         title="Удалить элемент?"
                         description="Дочерние элементы также будут удалены."
@@ -484,6 +542,60 @@ export default function PlanEditorPage() {
             <InputNumber min={0} style={{ width: '100%' }} />
           </Form.Item>
         </Form>
+      </Modal>
+
+      <Modal
+        title={
+          attElement
+            ? `Аттестация — ${attElement.code} ${attElement.name}`
+            : 'Аттестация'
+        }
+        open={attOpen}
+        onCancel={() => setAttOpen(false)}
+        width={460}
+        footer={
+          <Space>
+            <Button danger onClick={clearAtt} disabled={!attElement?.attestations.length}>
+              Убрать аттестацию
+            </Button>
+            <Button onClick={() => setAttOpen(false)}>Отмена</Button>
+            <Button type="primary" onClick={saveAtt}>
+              Сохранить
+            </Button>
+          </Space>
+        }
+      >
+        {attElement && (
+          <Space direction="vertical" size={14} style={{ width: '100%' }}>
+            <div>
+              <div style={{ marginBottom: 6, fontSize: 13 }}>Семестр</div>
+              <Select
+                value={attSemester}
+                onChange={setAttSemester}
+                style={{ width: '100%' }}
+                options={Array.from({ length: 8 }, (_, i) => ({ value: i + 1, label: `Семестр ${i + 1}` }))}
+              />
+            </div>
+            <div>
+              <div style={{ marginBottom: 6, fontSize: 13 }}>Форма аттестации</div>
+              <Select
+                value={attKind}
+                onChange={setAttKind}
+                style={{ width: '100%' }}
+                options={FORM_OPTIONS_FULL}
+              />
+            </div>
+            <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+              По предмету допускается только одна форма аттестации.
+              {attElement.attestations.length > 0 && (
+                <>
+                  {' '}Сейчас: семестр {attElement.attestations[0].semester},{' '}
+                  {FULL_LABEL[attElement.attestations[0].kind] || attElement.attestations[0].raw}.
+                </>
+              )}
+            </Typography.Text>
+          </Space>
+        )}
       </Modal>
 
       <Drawer

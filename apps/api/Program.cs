@@ -72,6 +72,7 @@ builder.Services.AddCors(options =>
 });
 
 builder.Services.AddScoped<XlsxService>();
+builder.Services.AddScoped<AuditService>();
 
 var app = builder.Build();
 
