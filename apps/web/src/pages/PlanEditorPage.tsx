@@ -105,6 +105,14 @@ export default function PlanEditorPage() {
   const [deleteElement] = useDeleteElementMutation();
   const [createElement] = useCreateElementMutation();
 
+  const [tableHeight, setTableHeight] = useState(() => Math.max(360, window.innerHeight - 300));
+
+  useEffect(() => {
+    const onResize = () => setTableHeight(Math.max(360, window.innerHeight - 300));
+    window.addEventListener('resize', onResize);
+    return () => window.removeEventListener('resize', onResize);
+  }, []);
+
   const [historyOpen, setHistoryOpen] = useState(false);
   const { data: history = [] } = useGetHistoryQuery(planId, { skip: !historyOpen });
 
@@ -344,7 +352,8 @@ export default function PlanEditorPage() {
         pagination={false}
         size="small"
         bordered
-        scroll={{ x: 1260 }}
+        virtual
+        scroll={{ x: 1260, y: tableHeight }}
         columns={[
           {
             title: 'Код',
