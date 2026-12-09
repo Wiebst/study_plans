@@ -1,5 +1,8 @@
 node_modules/
 dist/
+bin/
+obj/
+publish/
 .env
 *.log
 .DS_Store

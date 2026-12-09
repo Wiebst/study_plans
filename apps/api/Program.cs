@@ -1,10 +1,8 @@
 using System.Text;
-using System.Text.Json;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
 using StudyPlans.Api.Data;
-using StudyPlans.Api.Models;
 using StudyPlans.Api.Services;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -13,7 +11,8 @@ var builder = WebApplication.CreateBuilder(args);
 static string BuildConnectionString(IConfiguration config)
 {
     var url = Environment.GetEnvironmentVariable("DATABASE_URL");
-    if (!string.IsNullOrWhiteSpace(url) && url.StartsWith("postgres://") || url?.StartsWith("postgresql://") == true)
+    if (!string.IsNullOrWhiteSpace(url) &&
+        (url.StartsWith("postgres://") || url.StartsWith("postgresql://")))
     {
         // postgresql://user:pass@host:port/db?schema=public
         var uri = new Uri(url!);

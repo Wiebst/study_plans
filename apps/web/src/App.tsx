@@ -1,4 +1,4 @@
-import { Layout, Menu, Space, Tag, Dropdown, Button } from 'antd';
+import { Layout, Menu, Tag, Dropdown, Button } from 'antd';
 import {
   DatabaseOutlined,
   FileTextOutlined,

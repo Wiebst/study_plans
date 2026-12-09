@@ -269,7 +269,7 @@ public class PlansController : ControllerBase
             Name = request.Name.Trim(),
             TypeId = request.TypeId ?? parent?.TypeId,
             SubtypeId = request.SubtypeId ?? parent?.SubtypeId,
-            TotalHours = request.TotalHours ?? 0,
+            TotalHours = 0,
             SortOrder = sortOrder + 1
         };
 
@@ -614,7 +614,6 @@ public class ElementsController : ControllerBase
 
         if (request.Code != null) element.Code = request.Code.Trim();
         if (request.Name != null) element.Name = request.Name.Trim();
-        if (request.TotalHours.HasValue) element.TotalHours = request.TotalHours.Value;
         if (request.SortOrder.HasValue) element.SortOrder = request.SortOrder.Value;
         if (request.TypeId.HasValue) element.TypeId = request.TypeId;
         if (request.SubtypeId.HasValue) element.SubtypeId = request.SubtypeId;

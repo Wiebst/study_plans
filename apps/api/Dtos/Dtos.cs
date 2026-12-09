@@ -21,14 +21,12 @@ public class ElementCreateRequest
     public int? ParentId { get; set; }
     public int? TypeId { get; set; }
     public int? SubtypeId { get; set; }
-    public int? TotalHours { get; set; }
 }
 
 public class ElementPatchRequest
 {
     public string? Code { get; set; }
     public string? Name { get; set; }
-    public int? TotalHours { get; set; }
     public int? SortOrder { get; set; }
     public int? TypeId { get; set; }
     public int? SubtypeId { get; set; }
