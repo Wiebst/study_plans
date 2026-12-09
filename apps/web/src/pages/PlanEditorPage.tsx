@@ -11,7 +11,6 @@ import {
   Select,
   Space,
   Spin,
-  Table,
   Tag,
   Timeline,
   Tooltip,
@@ -103,19 +102,6 @@ export default function PlanEditorPage() {
   const [updateElement] = useUpdateElementMutation();
   const [deleteElement] = useDeleteElementMutation();
   const [createElement] = useCreateElementMutation();
-
-  const [tableHeight, setTableHeight] = useState(() => Math.max(360, window.innerHeight - 300));
-  // на широком экране таблица помещается целиком — закреплённые колонки не нужны
-  const [wideScreen, setWideScreen] = useState(() => window.innerWidth >= 1500);
-
-  useEffect(() => {
-    const onResize = () => {
-      setTableHeight(Math.max(360, window.innerHeight - 300));
-      setWideScreen(window.innerWidth >= 1500);
-    };
-    window.addEventListener('resize', onResize);
-    return () => window.removeEventListener('resize', onResize);
-  }, []);
 
   const [historyOpen, setHistoryOpen] = useState(false);
   const { data: history = [] } = useGetHistoryQuery(planId, { skip: !historyOpen });
@@ -348,179 +334,138 @@ export default function PlanEditorPage() {
       }
       styles={{ body: { padding: 12 } }}
     >
-      <Table
-        className="dense-table"
-        rowKey="id"
-        dataSource={rows}
-        rowClassName={(r: any) => (isSection(r) ? (r.depth === 0 ? 'cycle-row' : 'section-row') : '')}
-        pagination={false}
-        size="small"
-        virtual
-        scroll={{ x: 1260, y: tableHeight }}
-        columns={[
-          {
-            title: 'Код',
-            dataIndex: 'code',
-            width: 130,
-            fixed: wideScreen ? undefined : ('left' as const),
-            onHeaderCell: () => ({ style: { textAlign: 'center' } }),
-            render: (v, r: any) => (
-              <div style={{ paddingLeft: r.depth * 14 }}>
-                {canEdit ? (
-                <input
-                  className="cell-input cell-input-code"
-                  defaultValue={v}
-                  spellCheck={false}
-                  key={`${r.id}-${v}`}
-                  onBlur={(e) => {
-                    if (e.target.value !== v) {
-                      patch(r.id, { code: e.target.value });
-                      saveField(r.id, { code: e.target.value });
-                    }
-                  }}
-                />
-                ) : (
-                  <span style={{ fontWeight: r.depth === 0 ? 700 : 400 }}>{v}</span>
-                )}
+      <div className="plan-table-wrap">
+        <div className="plan-table">
+          <div className="plan-head">
+            <div className="plan-h" style={{ gridColumn: '1', gridRow: '1 / span 2' }}>Код</div>
+            <div className="plan-h" style={{ gridColumn: '2', gridRow: '1 / span 2' }}>Наименование</div>
+            <div className="plan-h" style={{ gridColumn: '3 / span 8', gridRow: 1 }}>Семестр</div>
+            <div className="plan-h" style={{ gridColumn: '11', gridRow: '1 / span 2' }}>Всего</div>
+            <div className="plan-h" style={{ gridColumn: '12 / span 2', gridRow: 1 }}>Аттестация</div>
+            <div className="plan-h" style={{ gridColumn: '14', gridRow: '1 / span 2' }} />
+            {Array.from({ length: 8 }, (_, i) => (
+              <div key={i} className="plan-h" style={{ gridColumn: 3 + i, gridRow: 2 }}>
+                {i + 1}
               </div>
-            ),
-          },
-          {
-            title: 'Наименование',
-            dataIndex: 'name',
-            width: 320,
-            fixed: wideScreen ? undefined : ('left' as const),
-            onHeaderCell: () => ({ style: { textAlign: 'center' } }),
-            render: (v, r: any) =>
-              canEdit ? (
-                <input
-                  className="cell-input"
-                  defaultValue={v}
-                  spellCheck={false}
-                  key={`${r.id}-${v}`}
-                  onBlur={(e) => {
-                    if (e.target.value !== v) {
-                      patch(r.id, { name: e.target.value });
-                      saveField(r.id, { name: e.target.value });
-                    }
-                  }}
-                />
-              ) : (
-                v
-              ),
-          },
-          {
-            title: 'Семестр',
-            onHeaderCell: () => ({ style: { textAlign: 'center' } }),
-            children: Array.from({ length: 8 }, (_, i) => {
-              const sem = i + 1;
-              return {
-                title: String(sem),
-                width: 64,
-                align: 'center' as const,
-                render: (_: any, r: any) => {
-                  const computed = computedTotals.get(r.id);
+            ))}
+            <div className="plan-h" style={{ gridColumn: 12, gridRow: 2 }}>Сем.</div>
+            <div className="plan-h" style={{ gridColumn: 13, gridRow: 2 }}>Форма</div>
+          </div>
+
+          {rows.map((r: any) => {
+            const computed = computedTotals.get(r.id);
+            const current = [...r.attestations].sort((a: any, b: any) => a.semester - b.semester)[0];
+            const rowClass = isSection(r) ? (r.depth === 0 ? ' cycle' : ' section') : '';
+            return (
+              <div key={r.id} className={`plan-row${rowClass}`}>
+                <div className="plan-c plan-code" style={{ paddingLeft: 6 + r.depth * 14 }}>
+                  {canEdit ? (
+                    <input
+                      className="cell-input cell-input-code"
+                      defaultValue={r.code}
+                      spellCheck={false}
+                      key={`${r.id}-${r.code}`}
+                      onBlur={(e) => {
+                        if (e.target.value !== r.code) {
+                          patch(r.id, { code: e.target.value });
+                          saveField(r.id, { code: e.target.value });
+                        }
+                      }}
+                    />
+                  ) : (
+                    <span style={{ fontWeight: r.depth === 0 ? 700 : 400 }}>{r.code}</span>
+                  )}
+                </div>
+
+                <div className="plan-c plan-name">
+                  {canEdit ? (
+                    <input
+                      className="cell-input"
+                      defaultValue={r.name}
+                      spellCheck={false}
+                      key={`${r.id}-${r.name}`}
+                      onBlur={(e) => {
+                        if (e.target.value !== r.name) {
+                          patch(r.id, { name: e.target.value });
+                          saveField(r.id, { name: e.target.value });
+                        }
+                      }}
+                    />
+                  ) : (
+                    r.name
+                  )}
+                </div>
+
+                {Array.from({ length: 8 }, (_, i) => {
+                  const sem = i + 1;
                   if (computed) {
                     const value = computed.hours[sem - 1];
                     return (
-                      <span style={{ fontWeight: 600 }} title="Сумма часов вложенных предметов">
-                        {value || ''}
-                      </span>
+                      <div key={sem} className="plan-c plan-num" title="Сумма часов вложенных предметов">
+                        <b>{value || ''}</b>
+                      </div>
                     );
                   }
                   const h = r.hours.find((x: any) => x.semester === sem)?.hours ?? 0;
-                  return canEdit ? (
-                    <input
-                      type="number"
-                      className="cell-input cell-input-num"
-                      min={0}
-                      max={2000}
-                      value={h === 0 ? '' : h}
-                      onFocus={(e) => e.currentTarget.select()}
-                      onChange={(e) => setHour(r, sem, Number(e.target.value) || 0)}
-                    />
-                  ) : (
-                    h || ''
-                  );
-                },
-              };
-            }),
-          },
-          {
-            title: 'Всего',
-            width: 80,
-            align: 'center' as const,
-            render: (_: any, r: any) => {
-              const computed = computedTotals.get(r.id);
-              const total = computed ? computed.total : r.hours.reduce((a: number, h: any) => a + h.hours, 0);
-              return (
-                <span
-                  style={{ fontWeight: computed ? 600 : 400 }}
-                  title={computed ? 'Сумма общей нагрузки вложенных предметов' : 'Сумма часов по семестрам'}
-                >
-                  {total}
-                </span>
-              );
-            },
-          },
-          {
-            title: 'Аттестация',
-            onHeaderCell: () => ({ style: { textAlign: 'center' } }),
-            children: [
-              {
-                title: 'Сем.',
-                width: 64,
-                align: 'center' as const,
-                render: (_: any, r: any) => {
-                  if (isSection(r)) {
-                    return (
-                      <Tooltip title="Раздел: аттестация назначается только предметам">
-                        <span style={{ color: '#c0c4cc' }}>—</span>
-                      </Tooltip>
-                    );
-                  }
-                  const current = [...r.attestations].sort((a: any, b: any) => a.semester - b.semester)[0];
-                  if (!canEdit) return current ? current.semester : '';
                   return (
-                    <div style={{ cursor: 'pointer', minHeight: 22 }} onClick={() => openAttestation(r)}>
-                      {current ? current.semester : <span style={{ color: '#bfbfbf' }}>—</span>}
+                    <div key={sem} className="plan-c plan-num">
+                      {canEdit ? (
+                        <input
+                          type="number"
+                          className="cell-input cell-input-num"
+                          min={0}
+                          max={2000}
+                          value={h}
+                          onFocus={(e) => e.currentTarget.select()}
+                          onChange={(e) => setHour(r, sem, Number(e.target.value) || 0)}
+                        />
+                      ) : (
+                        h
+                      )}
                     </div>
                   );
-                },
-              },
-              {
-                title: 'Форма',
-                width: 90,
-                align: 'center' as const,
-                render: (_: any, r: any) => {
-                  if (isSection(r)) return <span style={{ color: '#c0c4cc' }}>—</span>;
-                  const current = [...r.attestations].sort((a: any, b: any) => a.semester - b.semester)[0];
-                  if (!canEdit) return current ? LABEL[current.kind] || current.raw || current.kind : '';
-                  return (
-                    <div style={{ cursor: 'pointer', minHeight: 22 }} onClick={() => openAttestation(r)}>
+                })}
+
+                <div className="plan-c plan-num">
+                  <b>{computed ? computed.total : r.hours.reduce((a: number, h: any) => a + h.hours, 0)}</b>
+                </div>
+
+                <div className="plan-c plan-num">
+                  {isSection(r) ? (
+                    <Tooltip title="Раздел: аттестация назначается только предметам">
+                      <span style={{ color: '#c0c4cc' }}>—</span>
+                    </Tooltip>
+                  ) : canEdit ? (
+                    <div style={{ cursor: 'pointer', width: '100%' }} onClick={() => openAttestation(r)}>
+                      {current ? current.semester : <span style={{ color: '#bfbfbf' }}>—</span>}
+                    </div>
+                  ) : (
+                    current?.semester ?? ''
+                  )}
+                </div>
+
+                <div className="plan-c plan-num">
+                  {isSection(r) ? (
+                    <span style={{ color: '#c0c4cc' }}>—</span>
+                  ) : canEdit ? (
+                    <div style={{ cursor: 'pointer', width: '100%' }} onClick={() => openAttestation(r)}>
                       {current ? (
                         <Tooltip title={FULL_LABEL[current.kind] || current.raw}>
-                          <Tag color="purple" style={{ marginInlineEnd: 0 }}>
-                            {LABEL[current.kind] || current.raw || current.kind}
-                          </Tag>
+                          <span className="att-chip">{LABEL[current.kind] || current.raw || current.kind}</span>
                         </Tooltip>
                       ) : (
                         <span style={{ color: '#bfbfbf' }}>назначить</span>
                       )}
                     </div>
-                  );
-                },
-              },
-            ],
-          },
-          ...(canEdit
-            ? [
-                {
-                  title: '',
-                  width: 64,
-                  align: 'center' as const,
-                  fixed: wideScreen ? undefined : ('right' as const),
-                  render: (_: any, r: any) => (
+                  ) : current ? (
+                    LABEL[current.kind] || current.raw || current.kind
+                  ) : (
+                    ''
+                  )}
+                </div>
+
+                <div className="plan-c plan-act">
+                  {canEdit && (
                     <Popconfirm
                       title="Удалить элемент?"
                       description="Дочерние элементы также будут удалены."
@@ -531,12 +476,13 @@ export default function PlanEditorPage() {
                     >
                       <Button size="small" type="text" danger icon={<DeleteOutlined />} />
                     </Popconfirm>
-                  ),
-                },
-              ]
-            : []),
-        ]}
-      />
+                  )}
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      </div>
 
       <Modal
         title="Новый элемент плана"

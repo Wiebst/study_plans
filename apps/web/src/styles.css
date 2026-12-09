@@ -40,45 +40,107 @@ body {
   color: #8c8c8c;
 }
 
-.dense-table .ant-table-cell {
-  padding: 4px 6px !important;
+/* таблица учебного плана: обычная сетка без компонентов Ant Design */
+.plan-table-wrap {
+  overflow-x: auto;
+  border: 1px solid #f0f0f0;
+  border-radius: 6px;
+  background: #fff;
+}
+
+.plan-table {
+  min-width: 1260px;
+}
+
+.plan-head,
+.plan-row {
+  display: grid;
+  grid-template-columns: 130px minmax(320px, 1fr) repeat(8, 64px) 80px 64px 90px 64px;
+}
+
+.plan-head {
+  background: #fafafa;
+}
+
+.plan-row {
+  background: #fff;
+  /* браузер не тратит ресурсы на отрисовку строк за пределами экрана */
+  content-visibility: auto;
+  contain-intrinsic-size: auto 37px;
+}
+
+.plan-h,
+.plan-c {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 0;
+  min-height: 36px;
+  box-sizing: border-box;
+  padding: 4px 6px;
+  border-right: 1px solid #f0f0f0;
+  border-bottom: 1px solid #f0f0f0;
+}
+
+.plan-h {
+  font-weight: 600;
+  color: #1f2d3d;
+  text-align: center;
+}
+
+.plan-row:last-child .plan-c {
+  border-bottom: none;
+}
+
+.plan-c:last-child {
+  border-right: none;
+}
+
+.plan-code,
+.plan-name {
+  justify-content: flex-start;
+}
+
+.plan-name .cell-input {
+  text-align: left;
+}
+
+.plan-num {
+  font-variant-numeric: tabular-nums;
 }
 
 /* разделы и циклы: визуально отличаются от предметов */
-.dense-table .section-row > td {
-  background: #f4f7fc !important;
+.plan-row.section .plan-c {
+  background: #f4f7fc;
 }
 
-.dense-table .section-row input {
+.plan-row.section .cell-input {
   font-weight: 600;
   color: #1f2d3d;
   background: #eef3fb;
   border-color: #d8e3f4;
 }
 
-.dense-table .cycle-row > td {
-  background: #e8effa !important;
+.plan-row.cycle .plan-c {
+  background: #e8effa;
 }
 
-.dense-table .cycle-row input {
+.plan-row.cycle .cell-input {
   font-weight: 700;
   color: #102a43;
   background: #dde8f8;
   border-color: #c9d9f0;
 }
 
-.dense-table .section-row:hover > td,
-.dense-table .cycle-row:hover > td {
-  background: #e3ebf8 !important;
-}
-
-.dense-table .ant-table-tbody-virtual-holder {
-  overscroll-behavior: contain;
-}
-
-/* в виртуальной таблице рамки рисуем только по горизонтали — меньше отрисовки */
-.dense-table .ant-table-cell {
-  border-inline-end: none !important;
+.att-chip {
+  display: inline-block;
+  padding: 0 7px;
+  border: 1px solid #d3adf7;
+  border-radius: 4px;
+  background: #f9f0ff;
+  color: #722ed1;
+  font-size: 12px;
+  line-height: 20px;
 }
 
 /* лёгкие нативные поля вместо компонентов Ant Design — быстрее прокрутка */
@@ -86,24 +148,23 @@ body {
   width: 100%;
   height: 24px;
   box-sizing: border-box;
-  padding: 2px 6px;
-  border: 1px solid transparent;
+  padding: 1px 6px;
+  border: 1px solid #d9d9d9;
   border-radius: 4px;
-  background: transparent;
+  background: #fff;
   font: inherit;
   color: inherit;
   font-weight: inherit;
 }
 
 .cell-input:hover {
-  background: #fff;
-  border-color: #d9d9d9;
+  border-color: #1f6feb;
 }
 
 .cell-input:focus {
   outline: none;
-  background: #fff;
   border-color: #1f6feb;
+  box-shadow: 0 0 0 2px rgba(31, 111, 235, 0.12);
 }
 
 .cell-input-code,
