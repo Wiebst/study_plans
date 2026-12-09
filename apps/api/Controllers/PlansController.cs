@@ -285,6 +285,7 @@ public class PlansController : ControllerBase
 
         plan.UpdatedAt = DateTime.UtcNow;
         _db.SaveChanges();
+        RecalcParentHours(_db, id);
         Log(id, "element", element.Id, "create", new { code = element.Code });
 
         return Ok(new
@@ -425,7 +426,7 @@ public class PlansController : ControllerBase
                 _db.SaveChanges();
             }
 
-            RecalcParentHours(plan.Id);
+            RecalcParentHours(_db, plan.Id);
 
             _db.UploadedFiles.Add(new UploadedFile
             {
@@ -495,48 +496,59 @@ public class PlansController : ControllerBase
         return result;
     }
 
-    private void RecalcParentHours(int planId)
+    /// <summary>
+    /// Пересчитывает часы по семестрам и общую нагрузку для всех разделов плана
+    /// как сумму дочерних элементов. Вызывается после любого изменения часов,
+    /// создания, удаления или перемещения элемента.
+    /// </summary>
+    internal static void RecalcParentHours(AppDbContext db, int planId)
     {
-        var elements = _db.PlanElements
+        var elements = db.PlanElements
             .Include(e => e.SemesterHours)
             .Where(e => e.PlanId == planId)
             .ToList();
 
         var byParent = elements.GroupBy(e => e.ParentId ?? 0).ToDictionary(g => g.Key, g => g.ToList());
-        var updates = new List<(int Id, int[] Hours)>();
+        var byId = elements.ToDictionary(e => e.Id);
+        var updates = new List<(int Id, int[] Hours, int Total)>();
 
-        int[] Compute(PlanElement el)
+        (int[] Hours, int Total) Compute(PlanElement el)
         {
             if (!byParent.TryGetValue(el.Id, out var kids) || kids.Count == 0)
             {
                 var own = new int[8];
                 foreach (var h in el.SemesterHours)
                     if (h.Semester is >= 1 and <= 8) own[h.Semester - 1] = h.Hours;
-                return own;
+                return (own, el.TotalHours);
             }
 
             var sum = new int[8];
+            var total = 0;
             foreach (var kid in kids)
             {
-                var kidHours = Compute(kid);
-                for (var i = 0; i < 8; i++) sum[i] += kidHours[i];
+                var kidResult = Compute(kid);
+                for (var i = 0; i < 8; i++) sum[i] += kidResult.Hours[i];
+                total += kidResult.Total;
             }
-            updates.Add((el.Id, sum));
-            return sum;
+
+            updates.Add((el.Id, sum, total));
+            return (sum, total);
         }
 
         foreach (var root in byParent.TryGetValue(0, out var r) ? r : new List<PlanElement>())
             Compute(root);
 
-        foreach (var (id, hours) in updates)
+        foreach (var (id, hours, total) in updates)
         {
-            var existing = _db.SemesterHours.Where(h => h.ElementId == id).ToList();
-            _db.SemesterHours.RemoveRange(existing);
+            var existing = db.SemesterHours.Where(h => h.ElementId == id).ToList();
+            db.SemesterHours.RemoveRange(existing);
             for (var i = 0; i < 8; i++)
                 if (hours[i] > 0)
-                    _db.SemesterHours.Add(new SemesterHour { ElementId = id, Semester = i + 1, Hours = hours[i] });
+                    db.SemesterHours.Add(new SemesterHour { ElementId = id, Semester = i + 1, Hours = hours[i] });
+
+            if (byId.TryGetValue(id, out var el)) el.TotalHours = total;
         }
-        _db.SaveChanges();
+        db.SaveChanges();
     }
 
     private static string CleanTypeName(string name) => name.Length > 120 ? name[..120] : name;
@@ -612,6 +624,8 @@ public class ElementsController : ControllerBase
             return BadRequest(new { message = "Шифр уже используется в этом учебном плане" });
         }
 
+        PlansController.RecalcParentHours(_db, element.PlanId);
+
         _audit.Log(User.UserId(), element.PlanId, "element", element.Id, "update", new
         {
             code = element.Code,
@@ -632,6 +646,7 @@ public class ElementsController : ControllerBase
         var code = element.Code;
         _db.PlanElements.Remove(element);
         _db.SaveChanges();
+        PlansController.RecalcParentHours(_db, planId);
         _audit.Log(User.UserId(), planId, "element", id, "delete", new { code });
         return Ok(new { ok = true });
     }
@@ -664,6 +679,7 @@ public class ElementsController : ControllerBase
             }
         }
         _db.SaveChanges();
+        PlansController.RecalcParentHours(_db, element.PlanId);
 
         var hours = _db.SemesterHours.Where(h => h.ElementId == id).OrderBy(h => h.Semester)
             .Select(h => new { semester = h.Semester, hours = h.Hours }).ToList();

@@ -123,22 +123,62 @@ export default function PlanEditorPage() {
 
   const rows = useMemo(() => flattenRows(elements), [elements]);
 
-  // разделы/циклы/модули: шифр оканчивается на .00 или есть дочерние элементы
-  const sectionIds = useMemo(() => {
-    const withChildren = new Set<number>();
-    for (const e of elements) if (e.parentId != null) withChildren.add(e.parentId);
-    return new Set(elements.filter((e) => e.code.trim().endsWith('.00') || withChildren.has(e.id)).map((e) => e.id));
+  const childrenByParent = useMemo(() => {
+    const map = new Map<number, Element[]>();
+    for (const e of elements) {
+      if (e.parentId == null) continue;
+      if (!map.has(e.parentId)) map.set(e.parentId, []);
+      map.get(e.parentId)!.push(e);
+    }
+    for (const list of map.values()) list.sort((a, b) => a.sortOrder - b.sortOrder || a.id - b.id);
+    return map;
   }, [elements]);
+
+  // разделы/циклы/модули: шифр оканчивается на .00 или есть дочерние элементы
+  const sectionIds = useMemo(
+    () =>
+      new Set(
+        elements
+          .filter((e) => e.code.trim().endsWith('.00') || childrenByParent.has(e.id))
+          .map((e) => e.id),
+      ),
+    [elements, childrenByParent],
+  );
 
   const isSection = (r: any) => sectionIds.has(r.id);
 
+  // часы и общая нагрузка контейнеров считаются автоматически из вложенных предметов
+  const computedTotals = useMemo(() => {
+    const map = new Map<number, { hours: number[]; total: number }>();
+    const calc = (el: Element): { hours: number[]; total: number } => {
+      const kids = childrenByParent.get(el.id) || [];
+      if (kids.length === 0) {
+        const hours = new Array(8).fill(0);
+        for (const h of el.hours) if (h.semester >= 1 && h.semester <= 8) hours[h.semester - 1] = h.hours;
+        return { hours, total: el.totalHours };
+      }
+      const hours = new Array(8).fill(0);
+      let total = 0;
+      for (const kid of kids) {
+        const res = calc(kid);
+        for (let i = 0; i < 8; i++) hours[i] += res.hours[i];
+        total += res.total;
+      }
+      map.set(el.id, { hours, total });
+      return { hours, total };
+    };
+    for (const el of elements) if (el.parentId == null) calc(el);
+    return map;
+  }, [elements, childrenByParent]);
+
   const totalMismatch = useMemo(() => {
     const bad = elements.filter((e) => {
+      if (childrenByParent.has(e.id)) return false; // у разделов суммы считаются автоматически
       const sum = e.hours.reduce((a, h) => a + h.hours, 0);
       return sum !== e.totalHours && sum > 0;
     });
     return bad.length;
-  }, [elements]);
+  }, [elements, childrenByParent]);
 
   const queue = (key: string, fn: () => Promise<unknown>) => {
     setStatus('pending');
@@ -378,6 +418,15 @@ export default function PlanEditorPage() {
                 width: 64,
                 align: 'center' as const,
                 render: (_: any, r: any) => {
+                  const computed = computedTotals.get(r.id);
+                  if (computed) {
+                    const value = computed.hours[sem - 1];
+                    return (
+                      <span style={{ fontWeight: 600 }} title="Сумма часов вложенных предметов">
+                        {value || ''}
+                      </span>
+                    );
+                  }
                   const h = r.hours.find((x: any) => x.semester === sem)?.hours ?? 0;
                   return canEdit ? (
                     <InputNumber
@@ -400,6 +449,14 @@ export default function PlanEditorPage() {
             width: 80,
             align: 'center' as const,
             render: (_: any, r: any) => {
+              const computed = computedTotals.get(r.id);
+              if (computed) {
+                return (
+                  <span style={{ fontWeight: 600 }} title="Сумма общей нагрузки вложенных предметов">
+                    {computed.total}
+                  </span>
+                );
+              }
               const sum = r.hours.reduce((a: number, h: any) => a + h.hours, 0);
               const bad = sum !== r.totalHours && sum > 0;
               return canEdit ? (
