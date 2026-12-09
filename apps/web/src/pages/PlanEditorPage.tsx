@@ -20,8 +20,6 @@ import {
 } from 'antd';
 import {
   ArrowLeftOutlined,
-  ArrowDownOutlined,
-  ArrowUpOutlined,
   DeleteOutlined,
   DownloadOutlined,
   EditOutlined,
@@ -202,21 +200,6 @@ export default function PlanEditorPage() {
 
   const clearAtt = () => applyAttestation([]);
 
-  const move = async (el: Element, dir: -1 | 1) => {
-    const siblings = elements
-      .filter((x) => (x.parentId ?? null) === (el.parentId ?? null))
-      .sort((a, b) => a.sortOrder - b.sortOrder || a.id - b.id);
-    const idx = siblings.findIndex((x) => x.id === el.id);
-    const other = siblings[idx + dir];
-    if (!other) return;
-    const a = el.sortOrder;
-    const b = other.sortOrder;
-    setElements((prev) =>
-      prev.map((x) => (x.id === el.id ? { ...x, sortOrder: b } : x.id === other.id ? { ...x, sortOrder: a } : x)),
-    );
-    await updateElement({ id: el.id, patch: { sortOrder: b } }).unwrap();
-    await updateElement({ id: other.id, patch: { sortOrder: a } }).unwrap();
-  };
 
   const openCreate = (parent?: Element) => {
     setEditing(null);
@@ -339,13 +322,14 @@ export default function PlanEditorPage() {
         pagination={false}
         size="small"
         bordered
-        scroll={{ x: 1420 }}
+        scroll={{ x: 1366 }}
         columns={[
           {
             title: 'Код',
             dataIndex: 'code',
             width: 130,
             fixed: 'left',
+            onHeaderCell: () => ({ style: { textAlign: 'center' } }),
             render: (v, r: any) => (
               <div style={{ paddingLeft: r.depth * 14 }}>
                 {canEdit ? (
@@ -371,6 +355,7 @@ export default function PlanEditorPage() {
             dataIndex: 'name',
             width: 320,
             fixed: 'left',
+            onHeaderCell: () => ({ style: { textAlign: 'center' } }),
             render: (v, r: any) =>
               canEdit ? (
                 <Input
@@ -390,7 +375,7 @@ export default function PlanEditorPage() {
           },
           {
             title: 'Семестр',
-            onHeaderCell: () => ({ style: { textAlign: 'left', paddingLeft: 12 } }),
+            onHeaderCell: () => ({ style: { textAlign: 'center' } }),
             children: Array.from({ length: 8 }, (_, i) => {
               const sem = i + 1;
               return {
@@ -443,6 +428,7 @@ export default function PlanEditorPage() {
           },
           {
             title: 'Аттестация',
+            onHeaderCell: () => ({ style: { textAlign: 'center' } }),
             children: [
               {
                 title: 'Сем.',
@@ -486,16 +472,10 @@ export default function PlanEditorPage() {
             ? [
                 {
                   title: '',
-                  width: 150,
+                  width: 96,
                   fixed: 'right' as const,
                   render: (_: any, r: any) => (
                     <Space size={2}>
-                      {r.depth > 0 && (
-                        <>
-                          <Button size="small" type="text" icon={<ArrowUpOutlined />} onClick={() => move(r, -1)} />
-                          <Button size="small" type="text" icon={<ArrowDownOutlined />} onClick={() => move(r, 1)} />
-                        </>
-                      )}
                       <Button size="small" type="text" icon={<EditOutlined />} onClick={() => openEdit(r)} />
                       <Popconfirm
                         title="Удалить элемент?"

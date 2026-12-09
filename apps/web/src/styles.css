@@ -11,15 +11,20 @@ body {
 }
 
 .login-wrap {
-  height: 100%;
+  min-height: 100vh;
+  min-height: 100dvh;
   display: flex;
   align-items: center;
   justify-content: center;
+  padding: 24px;
+  box-sizing: border-box;
   background: linear-gradient(135deg, #1f6feb 0%, #0b3d91 100%);
 }
 
 .login-card {
   width: 400px;
+  max-width: 100%;
+  box-shadow: 0 12px 40px rgba(8, 30, 70, 0.25);
 }
 
 .plan-header {
