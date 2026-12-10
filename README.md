@@ -4,6 +4,8 @@
 редактор структуры плана, часы по семестрам, формы аттестации, импорт и выгрузка Excel,
 автоматическое сохранение, роли и журнал изменений.
 
+Репозиторий: <https://github.com/Wiebst/study_plans>
+
 ## Стек
 
 - **Клиент:** React 18, TypeScript, Vite, Ant Design, Redux Toolkit / RTK Query
@@ -14,14 +16,17 @@
 ## Быстрый старт (Docker)
 
 ```bash
-docker compose up --build
+git clone https://github.com/Wiebst/study_plans.git
+cd study_plans
+docker compose up --build -d
 ```
 
 - Приложение: http://localhost:4200
 - API: http://localhost:6200/api
 - Postgres: localhost:5433 (plans / plans)
 
-При первом запуске автоматически создаётся схема и пользователи.
+При первом запуске скачиваются образы и собирается приложение (5–15 минут),
+затем автоматически создаётся схема и пользователи. Повторный запуск быстрый.
 Порты и секреты можно переопределить в `.env` (шаблон — `.env.example`).
 
 **Демо-доступы**
@@ -48,8 +53,10 @@ npm install
 npm run dev:web
 ```
 
-Строка подключения — `apps/api/appsettings.json` (`ConnectionStrings:Default`),
-либо переменная окружения `DATABASE_URL` (`postgresql://user:pass@host:5432/db`).
+Строка подключения — `apps/api/appsettings.json` (`ConnectionStrings:Default`)
+или переменная окружения `DATABASE_URL` (`postgresql://user:pass@host:5432/db`).
+В репозитории указан нейтральный пользователь `postgres` — подставьте своего
+или задайте `DATABASE_URL`.
 
 Схема создаётся при старте (`EnsureCreated`), начальные данные — `DbSeeder`.
 

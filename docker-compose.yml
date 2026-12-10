@@ -3,6 +3,7 @@ name: study-plans
 services:
   db:
     image: postgres:16-alpine
+    restart: unless-stopped
     environment:
       POSTGRES_USER: ${DB_USER:-plans}
       POSTGRES_PASSWORD: ${DB_PASSWORD:-plans}
@@ -19,6 +20,7 @@ services:
 
   api:
     build: ./apps/api
+    restart: unless-stopped
     environment:
       DATABASE_URL: postgresql://${DB_USER:-plans}:${DB_PASSWORD:-plans}@db:5432/${DB_NAME:-plans}
       JWT_SECRET: ${JWT_SECRET:-study-plans-secret-key-2026-very-long-and-secure}
@@ -31,6 +33,7 @@ services:
 
   web:
     build: ./apps/web
+    restart: unless-stopped
     depends_on:
       - api
     ports:

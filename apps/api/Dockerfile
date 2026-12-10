@@ -1,5 +1,7 @@
 FROM mcr.microsoft.com/dotnet/sdk:9.0 AS build
 WORKDIR /src
+# предпочитать IPv4 при обращении к NuGet (в некоторых сетях IPv6 недоступен)
+RUN echo 'precedence ::ffff:0:0/96  100' >> /etc/gai.conf
 COPY StudyPlans.Api.csproj ./
 RUN dotnet restore
 COPY . ./

@@ -1,9 +1,28 @@
+# зависимости и сборка
 node_modules/
 dist/
+build/
+.vite/
+*.tsbuildinfo
 bin/
 obj/
 publish/
+coverage/
+
+# окружение и секреты
 .env
+.env.*
+!.env.example
+
+# логи и временные файлы
 *.log
 .DS_Store
+Thumbs.db
 uploads/
+
+# IDE
+.idea/
+.vscode/
+.vs/
+*.user
+*.suo
