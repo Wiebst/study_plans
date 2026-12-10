@@ -1,38 +1,40 @@
+name: study-plans
+
 services:
   db:
     image: postgres:16-alpine
     environment:
-      POSTGRES_USER: plans
-      POSTGRES_PASSWORD: plans
-      POSTGRES_DB: plans
+      POSTGRES_USER: ${DB_USER:-plans}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-plans}
+      POSTGRES_DB: ${DB_NAME:-plans}
     volumes:
       - pgdata:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U plans -d plans"]
+      test: ["CMD-SHELL", "pg_isready -U ${DB_USER:-plans} -d ${DB_NAME:-plans}"]
       interval: 5s
       timeout: 3s
       retries: 20
     ports:
-      - "5433:5432"
+      - "${DB_PORT:-5433}:5432"
 
   api:
     build: ./apps/api
     environment:
-      DATABASE_URL: postgresql://plans:plans@db:5432/plans
-      JWT_SECRET: study-plans-secret-key-2026-very-long-and-secure
+      DATABASE_URL: postgresql://${DB_USER:-plans}:${DB_PASSWORD:-plans}@db:5432/${DB_NAME:-plans}
+      JWT_SECRET: ${JWT_SECRET:-study-plans-secret-key-2026-very-long-and-secure}
       ASPNETCORE_URLS: http://+:3000
     depends_on:
       db:
         condition: service_healthy
     ports:
-      - "3000:3000"
+      - "${API_PORT:-3000}:3000"
 
   web:
     build: ./apps/web
     depends_on:
       - api
     ports:
-      - "8080:80"
+      - "${WEB_PORT:-8080}:80"
 
 volumes:
   pgdata:
