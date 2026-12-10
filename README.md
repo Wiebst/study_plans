@@ -17,8 +17,8 @@
 docker compose up --build
 ```
 
-- Приложение: http://localhost:8080
-- API: http://localhost:3000/api
+- Приложение: http://localhost:4200
+- API: http://localhost:6200/api
 - Postgres: localhost:5433 (plans / plans)
 
 При первом запуске автоматически создаётся схема и пользователи.
@@ -40,10 +40,10 @@ docker compose up --build
 # 1. база
 createdb study_plans_net
 
-# 2. API (терминал 1) — http://localhost:3000
-dotnet run --project apps/api --urls http://localhost:3000
+# 2. API (терминал 1) — http://localhost:6200
+dotnet run --project apps/api --urls http://localhost:6200
 
-# 3. клиент (терминал 2) — http://localhost:5173
+# 3. клиент (терминал 2) — http://localhost:4200
 npm install
 npm run dev:web
 ```

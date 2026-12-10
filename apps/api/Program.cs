@@ -65,7 +65,7 @@ builder.Services.AddAuthorization(options =>
 builder.Services.AddCors(options =>
 {
     options.AddPolicy("web", policy => policy
-        .WithOrigins("http://localhost:5173", "http://localhost:8080", "http://127.0.0.1:5173")
+        .WithOrigins("http://localhost:4200", "http://localhost:4201", "http://127.0.0.1:4200")
         .AllowAnyHeader()
         .AllowAnyMethod());
 });
