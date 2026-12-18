@@ -42,7 +42,8 @@ body {
 
 /* таблица учебного плана: обычная сетка без компонентов Ant Design */
 .plan-table-wrap {
-  overflow-x: auto;
+  overflow: auto;
+  max-height: calc(100vh - 240px);
   border: 1px solid #f0f0f0;
   border-radius: 6px;
   background: #fff;
@@ -59,7 +60,11 @@ body {
 }
 
 .plan-head {
+  position: sticky;
+  top: 0;
+  z-index: 5;
   background: #fafafa;
+  box-shadow: 0 1px 0 #e6e6e6;
 }
 
 .plan-row {

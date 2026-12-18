@@ -252,7 +252,17 @@ public class XlsxService
             var forms = new List<(int, string, AttestationKind)>();
             foreach (var ac in attestationCols)
             {
-                var v = Text(sheet.Cell(r, ac.Col)).Trim();
+                var cell = sheet.Cell(r, ac.Col);
+                var merged = cell.IsMerged() ? cell.MergedRange() : null;
+
+                // Горизонтальное объединение (например, E24:F24) — значение относится
+                // к первой колонке диапазона, остальные пропускаем.
+                if (merged != null && merged.RangeAddress.FirstAddress.ColumnNumber != ac.Col)
+                    continue;
+
+                // Вертикальное объединение (например, G38:G40) — одно значение
+                // распространяется на все строки диапазона.
+                var v = (merged != null ? Text(merged.FirstCell()) : Text(cell)).Trim();
                 if (v.Length == 0) continue;
                 var clean = Regex.Replace(v, @"[*\s]", "").ToUpperInvariant();
                 forms.Add((ac.Sem, v, KindMap.TryGetValue(clean, out var kind) ? kind : AttestationKind.OTHER));
