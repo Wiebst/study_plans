@@ -88,7 +88,7 @@ using (var scope = app.Services.CreateScope())
     {
         try
         {
-            db.Database.EnsureCreated();
+            db.Database.Migrate();
             break;
         }
         catch (Exception ex) when (attempt < 10)
