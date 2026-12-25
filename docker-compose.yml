@@ -21,6 +21,8 @@ services:
   api:
     build: ./apps/api
     restart: unless-stopped
+    extra_hosts:
+      - "host.docker.internal:172.17.0.1"
     environment:
       DATABASE_URL: postgresql://${DB_USER:-plans}:${DB_PASSWORD:-plans}@db:5432/${DB_NAME:-plans}
       JWT_SECRET: ${JWT_SECRET:-study-plans-secret-key-2026-very-long-and-secure}
@@ -44,7 +46,7 @@ services:
       api:
         condition: service_healthy
     ports:
-      - "${WEB_PORT:-4200}:80"
+      - "35005:35005"
 
 volumes:
   pgdata:
