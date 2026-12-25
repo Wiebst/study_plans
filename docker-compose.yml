@@ -1,23 +1,6 @@
 name: study-plans
 
 services:
-  db:
-    image: postgres:16-alpine
-    restart: unless-stopped
-    environment:
-      POSTGRES_USER: ${DB_USER:-dbuser}
-      POSTGRES_PASSWORD: ${DB_PASSWORD:-postgres}
-      POSTGRES_DB: ${DB_NAME:-academytop}
-    volumes:
-      - pgdata:/var/lib/postgresql/data
-    healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${DB_USER:-dbuser} -d ${DB_NAME:-academytop}"]
-      interval: 5s
-      timeout: 3s
-      retries: 20
-    ports:
-      - "${DB_PORT:-5433}:5432"
-
   api:
     build: ./apps/api
     restart: unless-stopped
@@ -27,9 +10,6 @@ services:
       DATABASE_URL: postgresql://${DB_USER:-dbuser}:${DB_PASSWORD:-postgres}@db:5432/${DB_NAME:-academytop}
       JWT_SECRET: ${JWT_SECRET:-study-plans-secret-key-2026-very-long-and-secure}
       ASPNETCORE_URLS: http://+:3000
-    depends_on:
-      db:
-        condition: service_healthy
     healthcheck:
       test: ["CMD-SHELL", "bash -c 'exec 3<>/dev/tcp/127.0.0.1/3000'"]
       interval: 5s
@@ -47,6 +27,3 @@ services:
         condition: service_healthy
     ports:
       - "35005:35005"
-
-volumes:
-  pgdata:
