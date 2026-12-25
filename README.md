@@ -23,7 +23,7 @@ docker compose up --build -d
 
 - Приложение: http://localhost:4200
 - API: http://localhost:6200/api
-- Postgres: localhost:5433 (plans / plans)
+- Postgres: localhost:5433 (dbuser / postgres, база academytop)
 
 При первом запуске скачиваются образы и собирается приложение (5–15 минут),
 затем автоматически создаётся схема и пользователи. Повторный запуск быстрый.
@@ -43,7 +43,7 @@ docker compose up --build -d
 
 ```bash
 # 1. база
-createdb study_plans_net
+createdb academytop
 
 # 2. API (терминал 1) — http://localhost:6200
 dotnet run --project apps/api --urls http://localhost:6200
@@ -55,8 +55,8 @@ npm run dev:web
 
 Строка подключения — `apps/api/appsettings.json` (`ConnectionStrings:Default`)
 или переменная окружения `DATABASE_URL` (`postgresql://user:pass@host:5432/db`).
-В репозитории указан нейтральный пользователь `postgres` — подставьте своего
-или задайте `DATABASE_URL`.
+В репозитории указаны пользователь `dbuser`, пароль `postgres` и база `academytop` —
+подставьте свои или задайте `DATABASE_URL`.
 
 Схема создаётся при старте (`EnsureCreated`), начальные данные — `DbSeeder`.
 

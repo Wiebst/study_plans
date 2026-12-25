@@ -25,7 +25,7 @@ static string BuildConnectionString(IConfiguration config)
         return sb.ToString();
     }
     return config.GetConnectionString("Default")
-           ?? "Host=localhost;Port=5432;Database=study_plans_net;Username=postgres;Password=postgres";
+           ?? "Host=localhost;Port=5432;Database=academytop;Username=dbuser;Password=postgres";
 }
 
 builder.Services.AddDbContext<AppDbContext>(options =>
